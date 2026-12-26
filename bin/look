@@ -1,0 +1,16 @@
+#!/bin/sh
+# Pictures of every page with made-up readings, drawn without a screen.
+# bin/look <folder> [width] [height]; height 0 shows the pages at full length.
+# CALMAG_TEST_LANGUAGE=de, CALMAG_TEST_COLORS=<colors.toml> and
+# CALMAG_LOOK_PHONE=1 draws the phone's pages (412 wide is a common phone).
+# CALMAG_TEST_FONT=<family> and CALMAG_LOOK_STATE=new|growth change what is shown.
+set -eu
+
+ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
+mkdir -p "$ROOT/build"
+exec 9>"$ROOT/build/.test-build.lock"
+flock 9
+cmake -S "$ROOT" -B "$ROOT/build" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
+cmake --build "$ROOT/build" --target look -- --quiet
+exec 9>&-
+QT_QPA_PLATFORMTHEME='' QT_QPA_PLATFORM=offscreen exec "$ROOT/build/look" "$@"

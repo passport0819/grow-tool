@@ -1,0 +1,32 @@
+#!/bin/sh
+# Fetches the model that recognises the plants in photos (90 MB, once), checks
+# it and puts it where the app looks for it. Google's SigLIP 2, Apache licence,
+# made ready for the ONNX runtime by onnx-community. To remove it, delete it.
+set -eu
+
+REVISION=dedd1e35000301332db9d8d769b3c0f9d5af72ad
+SHA256=5f2b401c1a4fc095702a5d45348e17ad46c4f87064085365b43c6e8eaa5c0070
+URL="https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/$REVISION/onnx/vision_model_uint8.onnx"
+DIR="${XDG_DATA_HOME:-$HOME/.local/share}/calmag/models"
+FILE="$DIR/siglip2-base-patch16-224-vision-uint8.onnx"
+
+is_right() { echo "$SHA256  $1" | sha256sum --check --status; }
+
+mkdir -p "$DIR"
+if [ -e "$FILE" ] && is_right "$FILE"; then
+    echo "Already there: $FILE"
+    exit 0
+fi
+# A file fetched before may be given instead.
+if [ $# -gt 0 ]; then
+    cp -- "$1" "$FILE.part"
+else
+    curl --fail --location --output "$FILE.part" "$URL"
+fi
+if ! is_right "$FILE.part"; then
+    rm -f -- "$FILE.part"
+    echo "Not the file it should be; nothing was changed." >&2
+    exit 1
+fi
+mv -- "$FILE.part" "$FILE"
+echo "Ready: $FILE"

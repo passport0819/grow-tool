@@ -1,0 +1,40 @@
+#!/bin/sh
+set -eu
+
+ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
+PROGRAMS="calmag_tests grow_tests drive_tests timeline_tests photo_tests layout_tests review_tests phone_tests"
+mkdir -p "$ROOT/build"
+# Two runs at once build one after the other.
+exec 9>"$ROOT/build/.test-build.lock"
+flock 9
+cmake -S "$ROOT" -B "$ROOT/build" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
+# shellcheck disable=SC2086  # a list
+cmake --build "$ROOT/build" --target $PROGRAMS growtool >/dev/null
+exec 9>&-
+cd "$ROOT/build"
+# The GTK platform theme needs a display, which tests do not have.
+export QT_QPA_PLATFORMTHEME='' QT_QPA_PLATFORM=offscreen
+
+# With arguments (test names, options) only the program that has those tests
+# makes sense: CALMAG_TESTS=grow_tests bin/test wateringNotice
+if [ $# -gt 0 ]; then
+    exec "./${CALMAG_TESTS:-calmag_tests}" "$@"
+fi
+
+# Every test, in parts of a few tests that run at the same time (each test has
+# its own folders). The slow ones of drive_tests run one by one.
+OUT="$(mktemp -d)"
+trap 'rm -rf "$OUT"' EXIT
+for program in $PROGRAMS; do
+    case $program in drive_tests | timeline_tests | layout_tests | review_tests | phone_tests) size=1 ;; *) size=8 ;; esac
+    "./$program" -functions | tr -d '()' | xargs -n "$size" echo "$program"
+done >"$OUT/parts"
+failed=0
+# shellcheck disable=SC2016  # expanded by the inner shell
+nl -w1 -s' ' "$OUT/parts" | xargs -P 6 -L 1 sh -c \
+    'part=$0 program=$1; shift; "./$program" "$@" >"'"$OUT"'/$part.log" 2>&1 || { echo "FAILED: $program $*"; exit 1; }' || failed=1
+grep -hE '^(FAIL|XPASS|QFATAL|   (Actual|Expected|Loc))' "$OUT"/*.log || true
+cat "$OUT"/*.log | awk '/^PASS/ && !/(init|cleanup)TestCase/ { p++ } /^FAIL/ { f++ } /^SKIP/ { s++ }
+    END { printf "%d passed, %d failed, %d skipped\n", p, f, s }'
+awk '{ n += NF - 1 } END { printf "%d tests in %d parts\n", n, NR }' "$OUT/parts"
+exit "$failed"

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Grow Tool
+Name[de]=Grow-Werkzeug
+Comment=Mix watering water, check leaf VPD and daily light, and watch the grow room live
+Comment[de]=Gießwasser mischen, Blatt-VPD und Tageslicht prüfen, Growraum live sehen
+Exec=calmag
+Icon=calmag
+Terminal=false
+Categories=Utility;Calculator;
+Keywords=calmag;water;EC;epsom;VPD;humidity;grow;Gießwasser;Bittersalz;Luftfeuchte;
+StartupWMClass=calmag

@@ -1,0 +1,141 @@
+#!/bin/sh
+# Puts the phone's app from bin/build-phone on the phone and starts it.
+#   bin/deploy-phone              install and start
+#   bin/deploy-phone --settings   also copy this computer's stage, days,
+#                                 strains, leaf offset, lamp levels, pots' limits and gateway
+#                                 address, and its history, over the phone's
+# Copying puts the open build on the phone (bin/build-phone --open), copies,
+# and puts the closed one over it, so that nothing can be read out over USB
+# afterwards. What is copied is compared and never shown. The sign-in is not
+# among it: that is typed on the phone.
+# With one device connected that has the app, that one is taken; otherwise
+# name it: PHONE=<serial from "adb devices"> bin/deploy-phone
+# adb only works outside the sandbox.
+set -eu
+
+ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
+PKG=org.omarchy.growtool
+APK="$ROOT/build-phone/growtool.apk"
+OPEN="$ROOT/build-phone/growtool-open.apk"
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/calmag"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}/calmag"
+AAPT="$HOME/Android/sdk/build-tools/37.0.0/aapt2"
+
+fail() { echo "$1" >&2; exit 1; }
+
+settings=no
+case "${1:-}" in
+"") ;;
+--settings) settings=yes ;;
+*) fail "bin/deploy-phone [--settings]" ;;
+esac
+
+# Everything is checked here before the phone is touched.
+[ -f "$APK" ] || fail "no APK at $APK; run bin/build-phone first"
+tmp="$(mktemp -d)"
+opened=no   # whether the open build may be on the phone
+trap cleanup EXIT
+# Not every shell runs the EXIT trap when it is stopped.
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+a() { adb -s "$serial" "$@"; }
+# The closed build over the open one, also when the cable was pulled meanwhile.
+close_app() {
+    a install -r "$APK" >/dev/null 2>&1 && return
+    echo "the closed build is not back on the phone yet; is it connected? (waiting up to five minutes)" >&2
+    timeout 300 adb -s "$serial" wait-for-device && a install -r "$APK" >/dev/null
+}
+# Whatever happens, the open build does not stay.
+cleanup() {
+    rm -rf "$tmp"
+    [ $opened = no ] || close_app || echo "the open build is still on the phone; connect it and run bin/deploy-phone" >&2
+}
+version() { "$AAPT" dump badging "$1" | sed -n "s/^package:.* versionCode='\([0-9]*\)'.*/\1/p"; }
+is_open() { "$AAPT" dump badging "$1" | grep -q '^application-debuggable'; }
+if [ $settings = yes ]; then
+    [ -f "$OPEN" ] || fail "no APK at $OPEN; copying needs bin/build-phone --open"
+    # Android puts no older build over a newer one: the open one would stay.
+    [ -x "$AAPT" ] || fail "no $AAPT to look into the two APKs with"
+    want="$(version "$APK")"
+    [ -n "$want" ] && [ "$want" = "$(version "$OPEN")" ] ||
+        fail "the two APKs are not of the same version; run bin/build-phone --open and bin/build-phone"
+    ! is_open "$APK" || fail "$APK is an open build; run bin/build-phone"
+    is_open "$OPEN" || fail "$OPEN is not an open build; run bin/build-phone --open"
+    # Copies, as the recorder may add a line meanwhile.
+    mkdir "$tmp/settings" "$tmp/data"
+    for f in vpd.json light.json alerts.json sensors.json; do
+        [ ! -f "$CONF/$f" ] || cp "$CONF/$f" "$tmp/settings/$f"
+    done
+    for f in history.jsonl days.jsonl days-asked.json; do
+        [ ! -f "$DATA/$f" ] || cp "$DATA/$f" "$tmp/data/$f"
+    done
+    for f in "$tmp"/settings/*.json; do
+        [ ! -f "$f" ] || python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$f" 2>/dev/null ||
+            fail "$(basename "$f") of this computer is not valid JSON"
+    done
+fi
+
+devices="$(adb devices | awk '$2 == "device" {print $1}')"
+[ -n "$devices" ] || fail "no phone in adb devices"
+if [ -n "${PHONE:-}" ]; then
+    serial="$PHONE"
+    printf '%s\n' "$devices" | grep -Fqx -- "$serial" || fail "PHONE is not in adb devices"
+else
+    [ "$(printf '%s\n' "$devices" | wc -l)" -eq 1 ] || fail "more than one device; set PHONE to the phone's serial"
+    serial="$devices"
+    # Another device may be the one that is connected: only a device that has the app.
+    [ -n "$(adb -s "$serial" shell pm path $PKG </dev/null)" ] ||
+        fail "the connected device does not have the app; set PHONE to its serial to install it there"
+fi
+sum() { md5sum | cut -d' ' -f1; }
+
+if [ $settings = yes ]; then
+    opened=yes
+    a install -r "$OPEN" >/dev/null
+    a shell am force-stop $PKG </dev/null
+    moves=""
+    for part in settings data; do
+        dir=files/calmag
+        [ $part = data ] || dir=files/settings/calmag
+        a shell "run-as $PKG sh -c 'umask 077; mkdir -p $dir'" </dev/null || fail "the app's files are closed; is $OPEN the open build?"
+        for file in "$tmp/$part"/*; do
+            [ -f "$file" ] || continue
+            f="$(basename "$file")"
+            # To another name first; the old files are replaced only when all
+            # are there whole. exec-in does not pass on the remote exit status
+            # and ends the command with the input, so the rest is done afterwards.
+            # The inner quotes are for the phone's shell.
+            a exec-in "run-as $PKG sh -c 'umask 077; cat > $dir/$f.new'" <"$file"
+            want="$(sum <"$file")" tries=0
+            until [ "$want" = "$(a exec-out "run-as $PKG cat $dir/$f.new" </dev/null | sum)" ]; do
+                tries=$((tries + 1))
+                [ $tries -lt 10 ] || fail "$f did not arrive on the phone; nothing was changed there"
+                sleep 0.5
+            done
+            moves="$moves${moves:+ && }mv $dir/$f.new $dir/$f"
+        done
+    done
+    if [ -n "$moves" ]; then
+        # In one command, so that they change together.
+        a shell "run-as $PKG sh -c '$moves'" </dev/null || fail "the files were not put in their place on the phone; copy again"
+    fi
+    for part in settings data; do
+        dir=files/calmag
+        [ $part = data ] || dir=files/settings/calmag
+        for file in "$tmp/$part"/*; do
+            [ -f "$file" ] || continue
+            f="$(basename "$file")"
+            [ "$(sum <"$file")" = "$(a exec-out "run-as $PKG cat $dir/$f" </dev/null | sum)" ] || fail "$f was not put in its place on the phone; copy again"
+            echo "copied $f"
+        done
+    done
+    close_app || fail "the app was not installed"
+    opened=no
+else
+    a install -r "$APK" >/dev/null || fail "the app was not installed"
+fi
+! a shell run-as $PKG true </dev/null >/dev/null 2>&1 || fail "the app's files are open to USB debugging"
+echo "installed $(a shell dumpsys package $PKG </dev/null | sed -n 's/.*versionName=//p' | head -1)"
+a shell am force-stop $PKG </dev/null
+a shell am start -n $PKG/org.qtproject.qt.android.bindings.QtActivity </dev/null >/dev/null
+echo "started"

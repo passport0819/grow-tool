@@ -1,0 +1,24 @@
+pkgname=calmag
+pkgver=0.16.0
+pkgrel=1
+pkgdesc='Grow helpers: watering water mixer, leaf VPD, daily light, AC Infinity and Ecowitt readings'
+arch=('x86_64' 'aarch64')
+license=('MIT' 'Apache-2.0')
+depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'qt6-svg' 'libsecret' 'onnxruntime')
+makedepends=('gcc' 'cmake' 'ninja' 'qt6-svg')
+source=()
+sha256sums=()
+
+build() {
+  cd "$startdir/.."
+  ./bin/build
+}
+
+package() {
+  cd "$startdir/.."
+  install -Dm755 build/calmag "$pkgdir/usr/bin/calmag"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE NOTICE.md licenses/Apache-2.0.txt
+  install -Dm644 "$startdir/calmag.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/calmag.svg"
+  install -Dm644 "$startdir/calmag.desktop" "$pkgdir/usr/share/applications/calmag.desktop"
+  install -Dm644 "$startdir/calmag-recorder.service" "$pkgdir/usr/lib/systemd/user/calmag-recorder.service"
+}

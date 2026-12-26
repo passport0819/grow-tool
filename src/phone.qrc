@@ -1,0 +1,33 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Phone.qml">Phone.qml</file>
+        <file alias="PhoneNow.qml">PhoneNow.qml</file>
+        <file alias="PhoneHistory.qml">PhoneHistory.qml</file>
+        <file alias="PhoneSetup.qml">PhoneSetup.qml</file>
+        <file alias="PhoneReading.qml">PhoneReading.qml</file>
+        <file alias="PhoneDevice.qml">PhoneDevice.qml</file>
+        <file alias="phone/theme/colors.toml">phone/theme/colors.toml</file>
+        <file alias="icons/now.svg">icons/now.svg</file>
+        <file alias="icons/history.svg">icons/history.svg</file>
+        <file alias="icons/setup.svg">icons/setup.svg</file>
+        <file alias="AppWindow.qml">AppWindow.qml</file>
+        <file alias="TentData.qml">TentData.qml</file>
+        <file alias="HistoryPanel.qml">HistoryPanel.qml</file>
+        <file alias="HistoryChart.qml">HistoryChart.qml</file>
+        <file alias="MetricChips.qml">MetricChips.qml</file>
+        <file alias="StageChips.qml">StageChips.qml</file>
+        <file alias="SoilRow.qml">SoilRow.qml</file>
+        <file alias="GrowCard.qml">GrowCard.qml</file>
+        <file alias="ConnectionsCard.qml">ConnectionsCard.qml</file>
+        <file alias="NumberField.qml">NumberField.qml</file>
+        <file alias="DateField.qml">DateField.qml</file>
+        <file alias="CardPanel.qml">CardPanel.qml</file>
+        <file alias="ChipButton.qml">ChipButton.qml</file>
+        <file alias="Heading.qml">Heading.qml</file>
+        <file alias="PlainLabel.qml">PlainLabel.qml</file>
+        <file alias="SmallText.qml">SmallText.qml</file>
+        <file alias="WarningBox.qml">WarningBox.qml</file>
+        <file alias="Fold.qml">Fold.qml</file>
+        <file alias="i18n/de.json">i18n/de.json</file>
+    </qresource>
+</RCC>

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gießwasser-Mischer</title>
+<style>
+/* Layout: one narrow column, two sliders on top, recipe card below, water settings folded away */
+:root {
+  --bg: #f4f7f8; --surface: #ffffff; --fg: #17262b; --muted: #5b6d73; --line: #d6e0e3;
+  --accent: #0f7b8a; --accent-soft: #dff1f3; --warn: #a65b00; --warn-soft: #fdf0dc;
+  --sans: system-ui, sans-serif; --mono: ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1a1d; --surface: #16252a; --fg: #e3eef0; --muted: #94a9ae; --line: #2a3d43;
+  --accent: #4fc3d1; --accent-soft: #173a40; --warn: #f0b060; --warn-soft: #3a2b16; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1a1d; --surface: #16252a; --fg: #e3eef0; --muted: #94a9ae; --line: #2a3d43;
+  --accent: #4fc3d1; --accent-soft: #173a40; --warn: #f0b060; --warn-soft: #3a2b16; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 560px; margin: 0 auto; padding-block: 24px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 20px; }
+h1 { font-size: 1.45rem; font-weight: 600; margin: 0; text-wrap: balance; }
+.sub { color: var(--muted); margin: 4px 0 0; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 18px; }
+.ctl { display: flex; flex-direction: column; gap: 6px; }
+.ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.ctl label { font-weight: 500; }
+.val { font-family: var(--mono); font-size: 1.25rem; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; }
+.scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.track { position: relative; height: 8px; margin: -4px 10px 0; border-radius: 4px; background: var(--line); }
+.band { position: absolute; top: 0; bottom: 0; background: var(--accent); opacity: .45; border-radius: 4px; }
+.tick { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--accent); }
+.hint { color: var(--muted); font-size: 12px; }
+.chip { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); margin-right: 8px; font-family: var(--sans); vertical-align: middle; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.num { width: 92px; font: inherit; font-family: var(--mono); padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); text-align: right; }
+.num:focus, input[type=range]:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.recipe { background: var(--accent-soft); border-color: transparent; }
+.recipe h2, details summary { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0; font-weight: 600; }
+.items { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; align-items: baseline; }
+.items .amt { font-family: var(--mono); font-size: 1.35rem; text-align: right; font-variant-numeric: tabular-nums; }
+.items .note { grid-column: 1 / -1; color: var(--muted); font-size: 13px; margin-top: -6px; }
+.check { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.check div { display: flex; flex-direction: column; }
+.check span { color: var(--muted); font-size: 12px; }
+.check b { font-family: var(--mono); font-weight: 500; font-variant-numeric: tabular-nums; }
+.warn { background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+details summary { cursor: pointer; }
+details .fields { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.unit { color: var(--muted); font-size: 13px; margin-left: 6px; }
+.foot { color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.foot a { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <h1>Gießwasser-Mischer</h1>
+    <p class="sub">Leitungswasser, Osmosewasser und Bittersalz für Living Soil. Die Leitungswasser-Werte sind ein Beispiel. Kein Dünger, kein pH-Ausgleich.</p>
+  </header>
+
+  <section class="panel" aria-label="Ziele">
+    <div class="ctl">
+      <div class="ctl-head"><label for="ec">Ziel-EC</label><span class="val" id="ecOut"></span></div>
+      <input type="range" id="ec" min="100" max="800" step="10" value="400">
+      <div class="track" id="ecTrack"><div class="band" data-from="200" data-to="400"></div></div>
+      <div class="scale"><span>100</span><span>800 µS/cm</span></div>
+      <div class="hint">Markierung 200–400 µS/cm: ein Herstellerleitfaden für Wasser aus Osmose plus CalMag. Für Living Soil und für einzelne Phasen gibt es keinen belegten Wert; eine einzelne Tabelle nennt 100–800 µS/cm. Die 1900–2400 µS/cm aus Blüte-Tabellen gelten für Flaschendünger in Hydro, nicht für reines Wasser.</div>
+    </div>
+    <div class="ctl">
+      <div class="ctl-head"><label for="ratio">Ca : Mg (nach Gewicht)</label><span class="val" id="ratioOut"></span></div>
+      <input type="range" id="ratio" min="1" max="12" step="0.1" value="3">
+      <div class="track" id="ratioTrack"><div class="band" data-from="2" data-to="3.5"></div><div class="tick" data-at="2.7"></div></div>
+      <div class="scale"><span>1 : 1</span><span id="tapMark"></span><span>12 : 1</span></div>
+      <div class="hint">Markierung 2–3,5 : 1 mit Strich bei 2,7 : 1: Richtwerte aus Hydro und Düngelösungen (Bugbee etwa 2,7 : 1, Utah-Lösung etwa 3,2 : 1, Grower-Praxis 2–3 : 1), nicht für Living Soil geprüft. Im Boden zählt die Bodenprobe mehr als das Verhältnis im Gießwasser. Phasenwerte gibt es keine.</div>
+    </div>
+    <div class="row"><label for="vol">Gießmenge</label><span><input class="num" id="vol" type="number" min="0.5" step="0.5" value="10"><span class="unit">l</span></span></div>
+  </section>
+
+  <section class="panel recipe" aria-live="polite">
+    <h2>Rezept</h2>
+    <div class="items" id="items"></div>
+    <div class="warn" id="warn" hidden></div>
+    <div class="check">
+      <div><span>Calcium</span><b id="caOut"></b></div>
+      <div><span>Magnesium</span><b id="mgOut"></b></div>
+      <div><span>EC geschätzt</span><b id="ecChk"></b></div>
+    </div>
+  </section>
+
+  <details id="water">
+    <summary>Dein Wasser und deine Salze</summary>
+    <div class="fields">
+      <div class="row"><label for="tCa">Leitungswasser Calcium</label><span><input class="num" id="tCa" type="number" step="0.01" value="2"><span class="unit">mmol/l</span></span></div>
+      <div class="row"><label for="tMg">Leitungswasser Magnesium</label><span><input class="num" id="tMg" type="number" step="0.01" value="0.4"><span class="unit">mmol/l</span></span></div>
+      <div class="row"><label for="tEc">Leitungswasser EC</label><span><input class="num" id="tEc" type="number" step="10" value="600"><span class="unit">µS/cm</span></span></div>
+      <div class="row"><label for="rEc">Osmosewasser EC</label><span><input class="num" id="rEc" type="number" step="1" value="10"><span class="unit">µS/cm</span></span></div>
+      <div class="row"><label for="eMg">Bittersalz Magnesium</label><span><input class="num" id="eMg" type="number" step="0.01" value="9.65"><span class="unit">%</span></span></div>
+      <div class="row"><label for="eEc">Bittersalz EC bei 1 g/l</label><span><input class="num" id="eEc" type="number" step="10" value="730"><span class="unit">µS/cm</span></span></div>
+      <div class="row"><label for="stock">Bittersalz-Stammlösung</label><span><input class="num" id="stock" type="number" step="10" min="0" value="100"><span class="unit">g/l</span></span></div>
+    </div>
+  </details>
+
+  <div class="foot">
+    <p>Die EC ist eine Schätzung. Miss die fertige Mischung die ersten Male nach und trage abweichende Werte oben ein. Braugips taucht nur auf, wenn du mehr Calcium pro Magnesium willst, als dein Leitungswasser schon mitbringt.</p>
+    <p>Quellen: Bittersalz 9,65 % Mg laut <a href="https://www.myagrar.de/pub/media/MyAGRAR/documents/60880-00/Technisches_Merkblatt_Epso_Top_2024-01-30.pdf" target="_blank" rel="noopener">EPSO-Top-Merkblatt</a>; EC 0,73 mS/cm bei 1 g/l laut <a href="https://cdn.shopify.com/s/files/1/0604/8697/5686/files/sulfato-de-magnesio-soluble-heptahidratado.pdf" target="_blank" rel="noopener">Händler-Datenblatt</a> (nicht gegengelesen). Gips 23,3 % Ca stöchiometrisch; seine EC von etwa 1150 µS/cm je g/l ist geschätzt.</p>
+    <p>Richtwerte: EC 200–400 µS/cm laut <a href="https://issuu.com/cannatalk/docs/us-cannatalk-40-issuu" target="_blank" rel="noopener">CANNAtalk 40</a> (Hersteller, für Hydro-Wasser). Ca:Mg 2–3,5 : 1 nach Gewicht: Bugbee nennt für Cannabis Ca 80 und Mg 30 ppm (Forumsbeitrag), die Utah-Hydrolösung hat Ca 60 und Mg 19 ppm (<a href="https://digitalcommons.usu.edu/cgi/viewcontent.cgi?article=1001&context=cpl_nutrients" target="_blank" rel="noopener">Utah State</a>), und die Grower-Praxis liegt bei 2–3 : 1. Das frühere Band 1,7–2,5 : 1 stammte aus <a href="https://www.cannabisbusinesstimes.com/containers-growing-media/growing-media-for-cannabis-cultivation/article/15696990/balancing-the-nutrient-equation" target="_blank" rel="noopener">Cannabis Business Times</a> (Weihnachtssterne) und Whipker (NC State, aus zweiter Hand); ein anderer NC-State-Fund nannte 5 : 1 in ppm, ebenfalls ungeprüft. Achtung bei Einheiten: Ein Verhältnis in Äquivalenten ist etwa das 1,65-Fache des Verhältnisses nach Gewicht. Im Boden gelten Basensättigung Ca 65–75 % und Mg 10–20 % (Albrecht, allgemeine Agrar-Richtwerte, der Nutzen des Verhältnisses ist umstritten); Bodenkundler raten statt zu Verhältnissen zu ausreichenden Gehalten (<a href="https://extension.soils.wisc.edu/?p=2065" target="_blank" rel="noopener">UW-Madison</a>). Magnesium: Eine Hydro-Studie der Bernstein-Gruppe nennt 35–70 mg/l als Optimum (aus einer Zusammenfassung, nicht für Living Soil, wo der Boden mitliefert). Keine dieser Quellen konnte ich im Volltext gegenlesen.</p>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const ids = ["ec","ratio","vol","tCa","tMg","tEc","rEc","eMg","eEc","stock"];
+const GYPSUM_CA = 232.8, GYPSUM_EC = 1150, GYPSUM_MAX = 2.0; // mg Ca per g, µS/cm per g/l, g/l soluble
+try { const s = JSON.parse(localStorage.getItem("giesswasser") || "{}"); ids.forEach(k => { if (s[k] != null && $(k)) $(k).value = s[k]; }); } catch (e) {}
+
+const de = (x, d) => x.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+// Returns tap fraction f, epsom e (g/l), gypsum g (g/l) for target EC E and Ca:Mg mass ratio R.
+function mix(p) {
+  const tapCa = p.tCa * 40.078, tapMg = p.tMg * 24.305, mgE = p.eMg * 10;
+  const tapRatio = tapMg > 0 ? tapCa / tapMg : Infinity;
+  let kE = 0, kG = 0;
+  if (p.ratio <= tapRatio) kE = (tapCa / p.ratio - tapMg) / mgE;   // epsom per unit tap fraction
+  else kG = (p.ratio * tapMg - tapCa) / GYPSUM_CA;                   // gypsum per unit tap fraction
+  const slope = p.tEc - p.rEc + p.eEc * kE + GYPSUM_EC * kG;
+  const f = slope > 0 ? (p.ec - p.rEc) / slope : NaN;
+  return { f, e: kE * f, g: kG * f, tapCa, tapMg, mgE, tapRatio };
+}
+
+function render() {
+  const p = Object.fromEntries(ids.map(k => [k, parseFloat($(k).value)]));
+  try { localStorage.setItem("giesswasser", JSON.stringify(Object.fromEntries(ids.map(k => [k, $(k).value])))); } catch (e) {}
+  const chip = ok => ok ? '<span class="chip">im Richtbereich</span>' : "";
+  $("ecOut").innerHTML = chip(p.ec >= 200 && p.ec <= 400) + de(p.ec, 0) + " µS/cm";
+  $("ratioOut").innerHTML = chip(p.ratio >= 2 && p.ratio <= 3.5) + de(p.ratio, 1) + " : 1";
+  const m = mix(p);
+  $("tapMark").textContent = isFinite(m.tapRatio) ? "Leitungswasser " + de(m.tapRatio, 1) + " : 1" : "";
+  const warn = [];
+  let f = m.f;
+  if (!(f >= 0)) { warn.push("Diese EC liegt unter der deines Osmosewassers. Nimm eine höhere Ziel-EC."); f = 0; }
+  if (f > 1) { warn.push("Diese EC schaffst du mit diesem Verhältnis nicht ohne mehr Salz als nötig. Gerechnet ist mit reinem Leitungswasser; die EC bleibt darunter."); f = 1; }
+  const e = m.e / (m.f || 1) * f, g = m.g / (m.f || 1) * f;
+  const L = p.vol;
+  const items = [
+    ["Leitungswasser", de(f * L, 2) + " l", ""],
+    ["Osmosewasser", de((1 - f) * L, 2) + " l", ""],
+  ];
+  if (e > 0) {
+    const note = p.stock > 0 ? "oder " + de(e * L / p.stock * 1000, 1) + " ml Stammlösung (" + de(p.stock, 0) + " g/l) · " + de(e * 1000, 0) + " mg je Liter" : de(e * 1000, 0) + " mg je Liter";
+    items.push(["Bittersalz", de(e * L, 2) + " g", note]);
+  }
+  if (g > 0) {
+    items.push(["Braugips", de(g * L, 2) + " g", de(g * 1000, 0) + " mg je Liter · löst sich langsam, vorher in etwas Wasser anrühren"]);
+    if (g > GYPSUM_MAX) warn.push("So viel Gips löst sich nicht (höchstens etwa 2 g je Liter).");
+  }
+  $("items").innerHTML = items.map(([n, a, note]) => `<div>${n}</div><div class="amt">${a}</div>` + (note ? `<div class="note">${note}</div>` : "")).join("");
+  const ca = f * m.tapCa + g * GYPSUM_CA, mg = f * m.tapMg + e * m.mgE;
+  const ecEst = f * p.tEc + (1 - f) * p.rEc + e * p.eEc + g * GYPSUM_EC;
+  $("caOut").textContent = de(ca, 0) + " mg/l";
+  $("mgOut").textContent = de(mg, 1) + " mg/l";
+  $("ecChk").textContent = de(ecEst, 0) + " µS/cm";
+  $("warn").hidden = !warn.length; $("warn").textContent = warn.join(" ");
+}
+[["ecTrack", "ec"], ["ratioTrack", "ratio"]].forEach(([t, s]) => {
+  const min = +$(s).min, max = +$(s).max, pos = v => ((v - min) / (max - min) * 100) + "%";
+  $(t).querySelectorAll(".band").forEach(b => { b.style.left = pos(+b.dataset.from); b.style.width = `calc(${pos(+b.dataset.to)} - ${pos(+b.dataset.from)})`; });
+  $(t).querySelectorAll(".tick").forEach(k => { k.style.left = `calc(${pos(+k.dataset.at)} - 1px)`; });
+});
+ids.forEach(k => $(k).addEventListener("input", render));
+render();
+</script>
+
+</body></html>

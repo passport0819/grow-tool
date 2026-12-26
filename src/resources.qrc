@@ -1,0 +1,47 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="AppWindow.qml">AppWindow.qml</file>
+        <file alias="TentData.qml">TentData.qml</file>
+        <file alias="SoilRow.qml">SoilRow.qml</file>
+        <file alias="GrowCard.qml">GrowCard.qml</file>
+        <file alias="ConnectionsCard.qml">ConnectionsCard.qml</file>
+        <file alias="HistoryPanel.qml">HistoryPanel.qml</file>
+        <file alias="TargetSlider.qml">TargetSlider.qml</file>
+        <file alias="WishSlider.qml">WishSlider.qml</file>
+        <file alias="NumberField.qml">NumberField.qml</file>
+        <file alias="DateField.qml">DateField.qml</file>
+        <file alias="TimeField.qml">TimeField.qml</file>
+        <file alias="DriveCard.qml">DriveCard.qml</file>
+        <file alias="CardPanel.qml">CardPanel.qml</file>
+        <file alias="Columns.qml">Columns.qml</file>
+        <file alias="Block.qml">Block.qml</file>
+        <file alias="ChipButton.qml">ChipButton.qml</file>
+        <file alias="Heading.qml">Heading.qml</file>
+        <file alias="PlainLabel.qml">PlainLabel.qml</file>
+        <file alias="SmallText.qml">SmallText.qml</file>
+        <file alias="WarningBox.qml">WarningBox.qml</file>
+        <file alias="Fold.qml">Fold.qml</file>
+        <file alias="Sources.qml">Sources.qml</file>
+        <file alias="MixerPage.qml">MixerPage.qml</file>
+        <file alias="VpdPage.qml">VpdPage.qml</file>
+        <file alias="VpdChart.qml">VpdChart.qml</file>
+        <file alias="LightPage.qml">LightPage.qml</file>
+        <file alias="TentPage.qml">TentPage.qml</file>
+        <file alias="PlanPage.qml">PlanPage.qml</file>
+        <file alias="SetupPage.qml">SetupPage.qml</file>
+        <file alias="CareRow.qml">CareRow.qml</file>
+        <file alias="CareLane.qml">CareLane.qml</file>
+        <file alias="HarvestLane.qml">HarvestLane.qml</file>
+        <file alias="StrainList.qml">StrainList.qml</file>
+        <file alias="PlanTimeline.qml">PlanTimeline.qml</file>
+        <file alias="PhotoCard.qml">PhotoCard.qml</file>
+        <file alias="PhotoViewer.qml">PhotoViewer.qml</file>
+        <file alias="PlanChart.qml">PlanChart.qml</file>
+        <file alias="HistoryChart.qml">HistoryChart.qml</file>
+        <file alias="StageChips.qml">StageChips.qml</file>
+        <file alias="MetricChips.qml">MetricChips.qml</file>
+        <file alias="plant-words.bin">plant-words.bin</file>
+        <file alias="i18n/de.json">i18n/de.json</file>
+    </qresource>
+</RCC>
