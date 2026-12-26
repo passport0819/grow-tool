@@ -1,0 +1,28 @@
+/build/
+/build-phone/
+/build-android/
+/pics/
+/pkgbuild/pkg/
+/pkgbuild/src/
+*.pkg.tar.*
+
+# Local working notes, kept out of version control, in every folder.
+UEBERGABE.md
+uebergabe-archiv/
+.uebergabe-schnappschuss.md
+.sitzung-aktiv
+.claude/
+BEFUND-*.md
+CHECKPOINT.md
+GATES.md
+STARTPROMPT.md
+ANLEITUNG-*.md
+/ansicht-handy/
+/giesswasserrechner/
+
+# Settings, keys and packages never belong here.
+.env*
+*.keystore
+*.jks
+*.apk
+*.aab
