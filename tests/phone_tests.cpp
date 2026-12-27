@@ -676,15 +676,15 @@ private slots:
         }
     }
 
-    // The chart first, what is set and what comes of it below.
+    // The chart first, then the leaf VPD as it is now, what is set below.
     void theVpdChartStandsFirst() {
         PhoneWindow w;
         QVERIFY(w.window);
         w.show(2);
         const auto top = [&](const char *name) { return w.item(name)->mapToScene({0, 0}).y(); };
         QVERIFY(top("vpdArea") < 250);
-        QVERIFY(top("vpdArea") + w.item("vpdArea")->height() < top("vpdStage"));
-        QVERIFY(top("vpdStage") < top("vpdResult"));
+        QVERIFY(top("vpdArea") + w.item("vpdArea")->height() < top("vpdResult"));
+        QVERIFY(top("vpdResult") + w.item("vpdResult")->height() < top("vpdStage"));
     }
 
     // A controller without its humidity is not live: the sliders stay.

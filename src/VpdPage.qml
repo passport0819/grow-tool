@@ -154,7 +154,8 @@ ScrollView {
             }
 
             Block {
-                place: 1
+                // On the phone what is read comes before what is set.
+                place: page.touch ? 2 : 1
                 column: Math.min(1, grid.count - 1)
 
                 CardPanel {
@@ -244,7 +245,7 @@ ScrollView {
             }
 
             Block {
-                place: 2
+                place: page.touch ? 1 : 2
                 column: grid.count - 1
 
                 CardPanel {
