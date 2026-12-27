@@ -2,8 +2,9 @@
 # Puts the phone's app from bin/build-phone on the phone and starts it.
 #   bin/deploy-phone              install and start
 #   bin/deploy-phone --settings   also copy this computer's stage, days,
-#                                 strains, leaf offset, lamp levels, pots' limits and gateway
-#                                 address, and its history, over the phone's
+#                                 strains, leaf offset, lamp levels, water and salts, pots'
+#                                 limits and gateway address, and its history, over the phone's
+#   bin/deploy-phone --water      also copy the watering page's values only
 # Copying puts the open build on the phone (bin/build-phone --open), copies,
 # and puts the closed one over it, so that nothing can be read out over USB
 # afterwards. What is copied is compared and never shown. The sign-in is not
@@ -26,8 +27,12 @@ fail() { echo "$1" >&2; exit 1; }
 settings=no
 case "${1:-}" in
 "") ;;
---settings) settings=yes ;;
-*) fail "bin/deploy-phone [--settings]" ;;
+--settings) settings=yes files="vpd.json light.json alerts.json sensors.json settings.json" records="history.jsonl days.jsonl days-asked.json" ;;
+--water)
+    settings=yes files="settings.json" records=""
+    [ -f "$CONF/settings.json" ] || fail "this computer has no values of the watering page"
+    ;;
+*) fail "bin/deploy-phone [--settings | --water]" ;;
 esac
 
 # Everything is checked here before the phone is touched.
@@ -63,10 +68,10 @@ if [ $settings = yes ]; then
     is_open "$OPEN" || fail "$OPEN is not an open build; run bin/build-phone --open"
     # Copies, as the recorder may add a line meanwhile.
     mkdir "$tmp/settings" "$tmp/data"
-    for f in vpd.json light.json alerts.json sensors.json; do
+    for f in $files; do
         [ ! -f "$CONF/$f" ] || cp "$CONF/$f" "$tmp/settings/$f"
     done
-    for f in history.jsonl days.jsonl days-asked.json; do
+    for f in $records; do
         [ ! -f "$DATA/$f" ] || cp "$DATA/$f" "$tmp/data/$f"
     done
     for f in "$tmp"/settings/*.json; do

@@ -11,6 +11,8 @@ ScrollView {
 
     // Only the visible page reacts to its keyboard shortcuts.
     property bool active: true
+    // Used with fingers, on the phone.
+    property bool touch: false
     property alias waterOpen: water.open
     property string copiedNote: ""
 
@@ -202,7 +204,7 @@ ScrollView {
                             id: roundChip
                             objectName: "roundChip"
                             implicitWidth: roundLabel.implicitWidth + 24
-                            implicitHeight: roundLabel.implicitHeight + 16
+                            implicitHeight: roundLabel.implicitHeight + (page.touch ? 24 : 16)
                             radius: Math.min(6, theme.radius)
                             color: mixer.roundAmounts ? theme.accent
                                  : roundMouse.containsMouse ? win.tint(theme.foreground, 0.12)
@@ -300,6 +302,7 @@ ScrollView {
 
                     ChipButton {
                         objectName: "copyRecipe"
+                        implicitHeight: page.touch ? 44 : 32
                         Layout.alignment: Qt.AlignLeft
                         text: page.copiedNote !== "" ? page.copiedNote : qsTr("Copy the recipe")
                         onClicked: { win.endTyping(); page.copy() }
@@ -332,7 +335,7 @@ ScrollView {
                                     required property string modelData
                                     readonly property bool selected: mixer.massUnits === (index === 1)
                                     implicitWidth: unitLabel.implicitWidth + 20
-                                    implicitHeight: unitLabel.implicitHeight + 10
+                                    implicitHeight: unitLabel.implicitHeight + (page.touch ? 24 : 10)
                                     radius: Math.min(6, theme.radius)
                                     color: selected ? theme.accent
                                          : unitMouse.containsMouse ? win.tint(theme.foreground, 0.08)

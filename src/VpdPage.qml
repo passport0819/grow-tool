@@ -11,6 +11,9 @@ ScrollView {
 
     // Only the visible page reacts to its keyboard shortcuts.
     property bool active: false
+    // Used with fingers, on the phone.
+    property bool touch: false
+    property bool sourcesShown: true
     // Air values come from the controller; the sliders only show them.
     readonly property bool live: climate.followController && acinfinity.status === 2
                                  && acinfinity.controllers.some(c => c.online && isFinite(c.temperature))
@@ -81,6 +84,7 @@ ScrollView {
                     StageChips {
                         objectName: "vpdStage"
                         Layout.fillWidth: true
+                        pad: page.touch ? 24 : 16
                         names: page.chipNames
                         current: light.stageIndex
                         onPicked: index => light.stageIndex = index
@@ -121,6 +125,7 @@ ScrollView {
                     TargetSlider {
                         visible: !page.live
                         Layout.fillWidth: true
+                        objectName: "vpdAir"
                         label: qsTr("Air temperature")
                         valueText: win.fmt(climate.airTemperature, 1) + " °C"
                         showBand: false
@@ -272,6 +277,7 @@ ScrollView {
                         Layout.fillWidth: true
                         zoneColor: page.zoneColor
                         pickable: !page.live
+                        touch: page.touch
                     }
 
                     Flow {
@@ -317,11 +323,13 @@ ScrollView {
                         wrapMode: Text.Wrap
                         color: theme.muted
                         font.pixelSize: 12
-                        text: qsTr("Click the chart to take its temperature and humidity.")
+                        text: page.touch ? qsTr("Tap the chart to take its temperature and humidity.")
+                                         : qsTr("Click the chart to take its temperature and humidity.")
                     }
                 }
 
                 CardPanel {
+                    visible: page.sourcesShown
                     Sources {
                         objectName: "vpdSources"
                         lines: [

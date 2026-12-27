@@ -1,7 +1,9 @@
 // The phone's window (Phone.qml) with a made-up tent: the same numbers as on
 // the desktop, nothing written to the controller, and used with a finger.
 
+#include <QClipboard>
 #include <QDirIterator>
+#include <QGuiApplication>
 #include <QPointingDevice>
 #include <QScopeGuard>
 
@@ -61,6 +63,7 @@ struct PhoneWindow {
     std::unique_ptr<Theme> theme;
     std::unique_ptr<Climate> climate;
     std::unique_ptr<LightCalc> light;
+    std::unique_ptr<Mixer> mixer;
     std::unique_ptr<Alerts> alerts;
     std::unique_ptr<AcInfinity> ac;
     std::unique_ptr<Ecowitt> eco;
@@ -93,6 +96,7 @@ struct PhoneWindow {
         theme = std::make_unique<Theme>(Phone::Look);
         climate = std::make_unique<Climate>(dir.path() + "/v.json");
         light = std::make_unique<LightCalc>(dir.path() + "/l.json");
+        mixer = std::make_unique<Mixer>(dir.path() + "/s.json");
         linkStages(*climate, *light);
         light->setStage(Light::Flowering);
         climate->setLeafOffset(-2);
@@ -116,7 +120,7 @@ struct PhoneWindow {
             for (const QQmlError &e : list)
                 problems << e.toString();
         });
-        const QList<QPair<const char *, QObject *>> objects{{"translator", translator.get()}, {"theme", theme.get()},
+        const QList<QPair<const char *, QObject *>> objects{{"translator", translator.get()}, {"theme", theme.get()}, {"mixer", mixer.get()},
             {"climate", climate.get()}, {"light", light.get()}, {"alerts", alerts.get()}, {"acinfinity", ac.get()},
             {"ecowitt", eco.get()}, {"history", history.get()}};
         for (const auto &[name, object] : objects)
@@ -361,7 +365,7 @@ private slots:
     void leavingSavesWhatWasChanged() {
         PhoneWindow w;
         QVERIFY(w.window);
-        w.show(2);
+        w.show(4);
         const auto saved = [&](const char *file, const char *key) {
             QFile f(w.dir.path() + file);
             return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object().value(QLatin1String(key)) : QJsonValue();
@@ -375,7 +379,9 @@ private slots:
         field->forceActiveFocus();
         const QDate day = QDate::currentDate().addDays(-33);
         field->setProperty("text", day.toString("d.M.yyyy"));
-        Phone::rest(w.window, *w.climate, *w.light);
+        w.mixer->set_tapCa(1.7);
+        Phone::rest(w.window, *w.climate, *w.light, *w.mixer);
+        QCOMPARE(saved("/s.json", "tapCa").toDouble(), 1.7);
         QCOMPARE(saved("/v.json", "leafOffset").toDouble(), -3.0);
         QCOMPARE(saved("/v.json", "growStart").toString(), day.toString(Qt::ISODate));
         QVERIFY(saved("/l.json", "stage") != stage);
@@ -385,7 +391,7 @@ private slots:
     void nothingOfTheWeatherOrThePhotos() {
         PhoneWindow w;
         QVERIFY(w.window);
-        for (int page = 0; page < 3; ++page) {
+        for (int page = 0; page < 5; ++page) {
             w.show(page);
             const QString words = seenTexts(w.window->contentItem()).join('|');
             for (const char *not_ : {"Weather", "Radar", "photo", "Way there"})
@@ -459,7 +465,7 @@ private slots:
         QVERIFY(w.window->close());
     }
 
-    // H6: all three pages at the widths of phones, in both languages, with
+    // H6: all pages at the widths of phones, in both languages, with
     // and without a tent.
     void nothingIsCutOff_data() {
         QTest::addColumn<int>("width");
@@ -476,7 +482,7 @@ private slots:
         QFETCH(bool, connected);
         PhoneWindow w(connected, width, language.toUtf8().constData());
         QVERIFY2(w.window, qPrintable(w.problems.join('\n')));
-        for (int page = 0; page < 3; ++page) {
+        for (int page = 0; page < 5; ++page) {
             w.show(page);
             const QString cut = cutOff(w.window->contentItem(), width);
             QVERIFY2(cut.isEmpty(), qPrintable(QStringLiteral("page %1: %2").arg(page).arg(cut)));
@@ -484,12 +490,108 @@ private slots:
         QVERIFY2(w.problems.isEmpty(), qPrintable(w.problems.join('\n')));
     }
 
+    // The recipe of the desktop's Water page, from the same values.
+    void theRecipeIsTheDesktops() {
+        PhoneWindow w;
+        QVERIFY2(w.window, qPrintable(w.problems.join('\n')));
+        PlanWindow desktop(40, 0, {{"mixer", w.mixer.get()}, {"climate", w.climate.get()}, {"light", w.light.get()}});
+        QVERIFY(desktop.window);
+        desktop.page(0);
+        w.show(3);
+        for (const bool round : {false, true}) {
+            w.mixer->setRoundAmounts(round);
+            QTest::qWait(60);
+            const QString all = seenTexts(desktop.window->contentItem()).join('|'), mine = w.texts("phoneWater").join('|');
+            for (const QString &text : {QString::number(w.mixer->tapLitres(), 'f', 2) + " l", QString::number(w.mixer->roLitres(), 'f', 2) + " l",
+                                        QString::number(w.mixer->epsomGrams(), 'f', 2) + " g", QString::number(w.mixer->ecEstimate(), 'f', 0) + QStringLiteral(" µS/cm")}) {
+                QVERIFY2(all.contains(text), qPrintable(text + " in " + all));
+                QVERIFY2(mine.contains(text), qPrintable(text + " in " + mine));
+            }
+        }
+        // Round amounts and the copy by a finger.
+        const auto tap = [&](const char *name) {
+            QQuickItem *button = w.item(name);
+            QVERIFY(button);
+            QQuickItem *flick = w.item("phoneWater")->property("contentItem").value<QQuickItem *>();
+            flick->setProperty("contentY", qMax(0.0, button->mapToItem(flick->property("contentItem").value<QQuickItem *>(), {0, 0}).y() - 200));
+            QTest::qWait(60);
+            QTest::mouseClick(w.window, Qt::LeftButton, {}, w.middle(button));
+        };
+        tap("roundChip");
+        QVERIFY(!w.mixer->roundAmounts());
+        tap("copyRecipe");
+        QVERIFY2(QGuiApplication::clipboard()->text().contains(QString::number(w.mixer->tapLitres(), 'f', 2)), qPrintable(QGuiApplication::clipboard()->text()));
+        QVERIFY2(w.problems.isEmpty(), qPrintable(w.problems.join('\n')));
+    }
+
+    // The desktop's VPD page without its sources, live when asked to.
+    void theVpdPageFollowsTheTent() {
+        PhoneWindow w;
+        QVERIFY(w.window);
+        w.climate->setFollowController(false);
+        w.climate->setAirTemperature(30);
+        w.climate->setHumidity(40);
+        w.show(2);
+        QTRY_VERIFY(!w.ac->busy());
+        QVERIFY2(w.texts("phoneVpd").join('|').contains(QString::number(w.climate->leafVpd(), 'f', 2) + " kPa"), qPrintable(w.texts("phoneVpd").join('|')));
+        QVERIFY(!w.texts("phoneVpd").contains("Sources and caveats"));
+        QVERIFY(w.texts("phoneVpd").contains("Tap the chart to take its temperature and humidity."));
+        // A tap in the chart takes its values, and leaves no box behind.
+        QQuickItem *chart = w.item("vpdArea");
+        QVERIFY(chart);
+        QQuickItem *flick = w.item("phoneVpd")->property("contentItem").value<QQuickItem *>();
+        flick->setProperty("contentY", chart->mapToItem(flick->property("contentItem").value<QQuickItem *>(), {0, 0}).y() - 100);
+        QTest::qWait(60);
+        QScopedPointer<QPointingDevice> finger(QTest::createTouchDevice());
+        const QPoint at = w.middle(chart, 0.5, 0.4);
+        QTest::touchEvent(w.window, finger.data()).press(0, at);
+        QTest::touchEvent(w.window, finger.data()).release(0, at);
+        QTRY_COMPARE(w.climate->airTemperature(), 24.0);
+        QCOMPARE(w.climate->humidity(), 50.0);
+        QTest::qWait(300);
+        QVERIFY(!w.texts("phoneVpd").join('|').contains(" · 50 % · "));
+        w.climate->setFollowController(true);
+        QTRY_COMPARE(w.climate->humidity(), 55.0);
+        QCOMPARE(w.climate->airTemperature(), 24.0);
+        QVERIFY(w.texts("phoneVpd").contains("Live from the AC Infinity controller"));
+        QVERIFY2(w.problems.isEmpty(), qPrintable(w.problems.join('\n')));
+    }
+
+    // Scrolling with the finger on a slider or on the chart changes no value.
+    void scrollingChangesNothing() {
+        PhoneWindow w;
+        QVERIFY(w.window);
+        w.window->setHeight(560);
+        w.climate->setFollowController(false);
+        QScopedPointer<QPointingDevice> finger(QTest::createTouchDevice());
+        for (const auto &[page, name, slider] : {std::tuple{2, "phoneVpd", "vpdAirSlider"}, {2, "phoneVpd", "vpdArea"}, {3, "phoneWater", "ecSlider"}, {3, "phoneWater", "volumeSlider"}}) {
+            w.show(page);
+            const auto values = [&] { return QList<double>{w.climate->airTemperature(), w.climate->humidity(), w.mixer->targetEc(), w.mixer->ratio(), w.mixer->volume()}; };
+            QQuickItem *flick = w.item(name)->property("contentItem").value<QQuickItem *>(), *thing = w.item(slider);
+            QVERIFY2(flick && thing, slider);
+            flick->setProperty("contentY", qMax(0.0, thing->mapToItem(flick->property("contentItem").value<QQuickItem *>(), {0, 0}).y() - 250));
+            QTest::qWait(60);
+            const double top = flick->property("contentY").toDouble();
+            const QList<double> before = values();
+            const QPoint from = thing->mapToScene({thing->width() * 0.8, qMin(thing->height() / 2, 100.0)}).toPoint();
+            QTest::touchEvent(w.window, finger.data()).press(0, from);
+            for (int i = 1; i <= 12; ++i) {
+                QTest::touchEvent(w.window, finger.data()).move(0, from + QPoint(i / 4, -120 * i / 12));
+                QTest::qWait(12);
+            }
+            QTest::touchEvent(w.window, finger.data()).release(0, from + QPoint(3, -120));
+            QTest::qWait(60);
+            QVERIFY2(flick->property("contentY").toDouble() > top + 20, slider);
+            QVERIFY2(values() == before, slider);
+        }
+    }
+
     // Android's fonts lack the small triangles and other shapes: drawn, not written.
     void noShapesAreWrittenAsText() {
         PhoneWindow w;
         QVERIFY(w.window);
         static const QRegularExpression shapes(QStringLiteral("[\\x{2190}-\\x{21ff}\\x{2300}-\\x{23ff}\\x{25a0}-\\x{27bf}]"));
-        for (int page = 0; page < 3; ++page) {
+        for (int page = 0; page < 5; ++page) {
             w.show(page);
             const QStringList all = seenTexts(w.window->contentItem());
             for (const QString &text : all)
@@ -504,7 +606,7 @@ private slots:
         QQuickItem *button = w.item("openConnections");
         QVERIFY(button && button->isVisible());
         QTest::mouseClick(w.window, Qt::LeftButton, {}, w.middle(button));
-        QTRY_COMPARE(w.page(), 2);
+        QTRY_COMPARE(w.page(), 4);
         QVERIFY(w.item("connectionsCard")->isVisible());
     }
 
@@ -555,6 +657,7 @@ private slots:
         write("conf/calmag/vpd.json", R"({"leafOffset": -2})");
         write("conf/calmag/sensors.json", "{}");
         write("conf/calmag/drive.json", "{}");
+        write("conf/calmag/settings.json", R"({"tapCa": 1.5})");
         write("data/calmag/history.jsonl", "{}\n");
         write("devices", "AAA111\tdevice\n");
         // run-as only works while the open build is on it.
@@ -599,6 +702,7 @@ private slots:
         QCOMPARE(read("phone/files/settings/calmag/sensors.json"), QByteArray("{}"));
         QCOMPARE(read("phone/files/calmag/history.jsonl"), QByteArray("{}\n"));
         QCOMPARE(read("phone/files/settings/calmag/drive.json"), QByteArray("(none)"));
+        QCOMPARE(read("phone/files/settings/calmag/settings.json"), read("conf/calmag/settings.json"));
         QCOMPARE(read("app"), QByteArray("closed"));
         QVERIFY2(run({}) == 0, qPrintable(said));   // it has the app now
         // Something went wrong on the way: said, and the open build does not stay.
@@ -618,6 +722,17 @@ private slots:
         QVERIFY2(run({"--settings"}) == 0, qPrintable(said));
         QCOMPARE(read("phone/files/settings/calmag/sensors.json"), read("conf/calmag/sensors.json"));
         QVERIFY(!QFile::exists(root.filePath("conf/calmag/vpd.json.new")));
+        // Only the watering page's values: the rest of the phone's stays.
+        write("conf/calmag/settings.json", R"({"tapCa": 1.6})");
+        write("conf/calmag/vpd.json", R"({"leafOffset": -3})");
+        write("data/calmag/history.jsonl", "{\"t\": 1}\n");
+        QVERIFY2(run({"--water"}) == 0, qPrintable(said));
+        QCOMPARE(read("phone/files/settings/calmag/settings.json"), read("conf/calmag/settings.json"));
+        QCOMPARE(read("phone/files/settings/calmag/vpd.json"), QByteArray(R"({"leafOffset": -2})"));
+        QCOMPARE(read("phone/files/calmag/history.jsonl"), QByteArray("{}\n"));
+        QCOMPARE(read("app"), QByteArray("closed"));
+        QVERIFY(QFile::remove(root.filePath("conf/calmag/settings.json")));
+        QVERIFY(run({"--water"}) != 0);
     }
 };
 

@@ -101,6 +101,8 @@ public:
     bool canUndoReset() const { return m_beforeReset.has_value(); }
     Q_INVOKABLE void copyToClipboard(const QString &text);
     Q_INVOKABLE bool save();
+    // Saves now what waits to be saved.
+    void flush();
 
 signals:
     void inputChanged();

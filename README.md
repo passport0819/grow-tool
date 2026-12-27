@@ -213,8 +213,9 @@ Built with CMake and Qt 6.12.
 ### Android phone
 
 An app of its own for a phone (`org.omarchy.growtool`, Android 9 or later,
-arm64), from the same code as the Tent page: the air, the lamps, the devices
-and the pots now, and the history. It only reads: whatever would change the
+arm64), from the same code as the desktop's pages: the air, the lamps, the
+devices and the pots now, the history, the leaf VPD and the watering mixer. It
+only reads: whatever would change the
 controller is refused before it is sent, so it cannot get in the way of the
 computer that carries out the plan. Nothing of it runs while it is not on
 screen; what it missed it gets from the AC Infinity cloud when it is opened.
@@ -227,7 +228,8 @@ bin/build-phone --open       # needs ~/Android: NDK r30, platform 37, Qt 6.12.1 
 bin/build-phone
 PHONE=<serial> bin/deploy-phone --settings   # the first time; copies the stage, days,
                                              # strains, leaf offset, lamp levels, limits, the
-                                             # gateway's address and the history
+                                             # gateway's address, water and salts, and the history
+bin/deploy-phone --water     # copies the watering page's values only (needs both builds)
 bin/deploy-phone             # later versions
 CALMAG_LOOK_PHONE=1 bin/look pics 412 830    # pictures of its pages
 ```

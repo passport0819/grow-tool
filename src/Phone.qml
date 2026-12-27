@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 
-// The Grow Tool on a phone: the tent now, its history, and what is set up
-// once. The numbers come from the same parts as the desktop's Tent page.
+// The Grow Tool on a phone: the tent now, its history, the leaf VPD, the
+// watering water and what is set up once, from the same parts as the desktop.
 AppWindow {
     id: win
     width: 412
@@ -12,7 +12,7 @@ AppWindow {
     visible: true
     title: qsTr("Grow Tool")
 
-    // 0 now, 1 the history, 2 the setup.
+    // 0 now, 1 the history, 2 the VPD, 3 the watering water, 4 the setup.
     property int page: 0
     onPageChanged: endTyping()
 
@@ -26,7 +26,7 @@ AppWindow {
     // The connections stand at the top.
     function showSetup(card) {
         setup.contentY = 0
-        page = 2
+        page = 4
     }
 
     // The back gesture closes the window: it leads to the first page, and from
@@ -55,6 +55,8 @@ AppWindow {
             focusPolicy: Qt.NoFocus
             font.pixelSize: 12
             font.capitalization: Font.MixedCase
+            leftPadding: 2
+            rightPadding: 2
             icon.width: 22
             icon.height: 22
             Material.accent: theme.accent
@@ -63,7 +65,9 @@ AppWindow {
         }
         PageTab { place: 0; text: qsTr("Now"); icon.source: "qrc:/icons/now.svg" }
         PageTab { place: 1; text: qsTr("History"); icon.source: "qrc:/icons/history.svg" }
-        PageTab { place: 2; text: qsTr("Setup"); icon.source: "qrc:/icons/setup.svg" }
+        PageTab { place: 2; text: qsTr("VPD"); icon.source: "qrc:/icons/vpd.svg" }
+        PageTab { place: 3; text: qsTr("Watering"); icon.source: "qrc:/icons/water.svg" }
+        PageTab { place: 4; text: qsTr("Setup"); icon.source: "qrc:/icons/setup.svg" }
     }
 
     StackLayout {
@@ -71,6 +75,8 @@ AppWindow {
         currentIndex: win.page
         PhoneNow { source: tent }
         PhoneHistory { source: tent }
+        VpdPage { objectName: "phoneVpd"; active: win.page === 2; touch: true; sourcesShown: false }
+        MixerPage { objectName: "phoneWater"; active: win.page === 3; touch: true }
         PhoneSetup { id: setup }
     }
 }

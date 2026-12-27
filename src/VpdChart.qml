@@ -10,6 +10,8 @@ Item {
     // False while the page follows the controller: a click must not
     // replace the live values.
     property bool pickable: true
+    // A finger hovers over nothing: no box with values then.
+    property bool touch: false
 
     // Where the tent's air has been in the last 24 hours (History::trail).
     readonly property var trail: {
@@ -164,7 +166,8 @@ Item {
         y: root.axisTop
         width: root.columns * root.cellWidth
         height: root.rows * root.cellHeight
-        hoverEnabled: true
+        objectName: "vpdArea"
+        hoverEnabled: !root.touch
         cursorShape: root.pickable ? Qt.PointingHandCursor : Qt.ArrowCursor
         // Same whole-pixel edges as the drawn cells, so a click takes the cell it lands on.
         readonly property int column: root.cellAt(Math.floor(mouseX), root.axisLeft, root.cellWidth, root.columns)
@@ -177,7 +180,7 @@ Item {
             climate.humidity = root.cellHumidity(column)
         }
 
-        ToolTip.visible: containsMouse
+        ToolTip.visible: hoverEnabled && containsMouse
         ToolTip.delay: 150
         // Reading leafOffset makes the text follow a new leaf offset too.
         ToolTip.text: (climate.leafOffset, root.cellTemp(row) + " °C · " + root.cellHumidity(column) + " % · "

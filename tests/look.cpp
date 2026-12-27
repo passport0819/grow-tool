@@ -283,13 +283,13 @@ int main(int argc, char *argv[]) {
             window->setHeight(860);
     };
     if (onPhone) {
-        const char *const names[] = {"1-now", "2-history", "3-setup"};
-        for (int page = 0; page < 3; ++page) {
+        const char *const names[] = {"1-now", "2-history", "3-vpd", "4-water", "5-setup"};
+        for (int page = 0; page < 5; ++page) {
             window->setProperty("page", page);
             shoot(names[page]);
         }
         QMetaObject::invokeMethod(window, "openHistory", Q_ARG(QVariant, QVariant(QStringList{"temperature", "humidity", "vpd", "soil:1", "soil:2", "fan:3", "light"})));
-        shoot("4-history-all");
+        shoot("6-history-all");
         return saved ? 0 : 1;
     }
     // The pages in the order of the tabs, the plan with both its parts.

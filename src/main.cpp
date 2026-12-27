@@ -162,16 +162,7 @@ int main(int argc, char *argv[]) {
     QTimer drive;
     driveController(driver, history, drive);
 
-    // The VPD page follows the controller when asked to.
-    const auto follow = [&climate, &acinfinity] {
-        double t = 0, h = 0;
-        if (climate.followController() && liveAir(acinfinity, t, h) && std::isfinite(h)) {
-            climate.setAirTemperature(std::round(t * 10) / 10);
-            climate.setHumidity(std::round(h));
-        }
-    };
-    QObject::connect(&acinfinity, &AcInfinity::controllersChanged, &climate, follow);
-    QObject::connect(&climate, &Climate::followControllerChanged, &climate, follow);
+    followAir(climate, acinfinity);
 
     // The photos of the plants from the phone.
     const std::unique_ptr<PlantEye> eye = PlantEye::open();

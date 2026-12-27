@@ -30,6 +30,7 @@ int main(int argc, char *argv[]) {
     Climate climate;
     LightCalc light;
     linkStages(climate, light);
+    Mixer mixer;
     const auto secrets = Platform::secretStore();
     AcInfinity acinfinity(secrets.get());
     Ecowitt ecowitt;
@@ -41,7 +42,7 @@ int main(int argc, char *argv[]) {
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     const QList<QPair<const char *, QObject *>> objects{
-        {"translator", &translator}, {"theme", &theme}, {"climate", &climate}, {"light", &light}, {"acinfinity", &acinfinity},
+        {"translator", &translator}, {"theme", &theme}, {"climate", &climate}, {"light", &light}, {"mixer", &mixer}, {"acinfinity", &acinfinity},
         {"ecowitt", &ecowitt}, {"history", &history}, {"alerts", &alerts}, {"device", &device}};
     for (const auto &[name, object] : objects)
         engine.rootContext()->setContextProperty(QLatin1String(name), object);
@@ -56,7 +57,7 @@ int main(int argc, char *argv[]) {
         if (state == Qt::ApplicationActive)
             Phone::wake(acinfinity, ecowitt);
         else
-            Phone::rest(engine.rootObjects().first(), climate, light);
+            Phone::rest(engine.rootObjects().first(), climate, light, mixer);
     });
     // Otherwise the change to it is still to come.
     if (app.applicationState() == Qt::ApplicationActive)
