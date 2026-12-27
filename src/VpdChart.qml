@@ -243,17 +243,18 @@ Item {
         ToolTip.text: values
     }
 
-    // What the finger reads: above it, where it does not hide it, or beside
-    // it where the page ends above.
+    // What the finger reads: above it, where it does not hide it. Where the
+    // page ends above, beside it, or below on a chart too narrow for that.
     Rectangle {
         objectName: "vpdTip"
         readonly property real fingerX: area.x + Math.max(0, Math.min(area.width, area.mouseX))
         readonly property real fingerY: area.y + Math.max(0, Math.min(area.height, area.mouseY))
         readonly property bool fits: fingerY - 40 - height >= area.viewTop + 2
         visible: area.reading
-        x: Math.max(0, Math.min(root.width - width, fits ? fingerX - width / 2
-                                                  : fingerX > root.width / 2 ? fingerX - 36 - width : fingerX + 36))
-        y: fits ? fingerY - 40 - height : Math.max(area.viewTop + 2, fingerY - height / 2)
+        readonly property real beside: fingerX > root.width / 2 ? fingerX - 36 - width : fingerX + 36
+        readonly property bool hasRoom: beside >= 0 && beside + width <= root.width
+        x: fits || !hasRoom ? Math.max(0, Math.min(root.width - width, fingerX - width / 2)) : beside
+        y: fits ? fingerY - 40 - height : hasRoom ? Math.max(area.viewTop + 2, fingerY - height / 2) : fingerY + 40
         width: tipText.implicitWidth + 16
         height: tipText.implicitHeight + 10
         radius: Math.min(6, theme.radius)

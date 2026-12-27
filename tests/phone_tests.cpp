@@ -646,8 +646,14 @@ private slots:
     }
 
     // Scrolled so far that nothing fits above the finger, it still is in sight.
+    void whatIsReadStaysInSight_data() {
+        QTest::addColumn<int>("width");
+        QTest::newRow("360") << 360;
+        QTest::newRow("412") << 412;
+    }
     void whatIsReadStaysInSight() {
-        PhoneWindow w;
+        QFETCH(int, width);
+        PhoneWindow w(true, width);
         QVERIFY(w.window);
         w.window->setHeight(560);
         w.show(2);
@@ -658,7 +664,7 @@ private slots:
         QTest::qWait(60);
         const double top = flick->mapToScene({0, 0}).y();
         QScopedPointer<QPointingDevice> finger(QTest::createTouchDevice());
-        for (double x : {0.05, 0.3, 0.5, 0.7, 0.95}) {
+        for (double x = 0.02; x < 1; x += 0.06) {
             const QPoint at(w.middle(chart, x).x(), qRound(top) + 12);
             QTest::touchEvent(w.window, finger.data()).press(0, at);
             QTRY_VERIFY(tip->isVisible());
