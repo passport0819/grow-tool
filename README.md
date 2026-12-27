@@ -46,7 +46,8 @@ difference to the air, rebuilt from the Pulse Grow "VPD Chart Maker and
 Calculator" spreadsheet: the same formula as its chart tab and the same bands
 per growth stage (cuttings, vegetative, flowering). It shows the humidity range
 that is ideal at the current temperature and a chart of 10–45 °C against
-0–100 % humidity, shaded by zone; a click on the chart takes its values. A line
+0–100 % humidity, shaded by zone; a click on the chart takes its values. On the
+phone a finger on the chart reads them wherever it goes, and a tap takes them. A line
 in the chart shows where the tent was in the last 24 hours, solid with the
 lamps on and dotted with them off. The
 bands are the manufacturer's guide values.

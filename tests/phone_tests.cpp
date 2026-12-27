@@ -540,8 +540,8 @@ private slots:
         QTRY_VERIFY(!w.ac->busy());
         QVERIFY2(w.texts("phoneVpd").join('|').contains(QString::number(w.climate->leafVpd(), 'f', 2) + " kPa"), qPrintable(w.texts("phoneVpd").join('|')));
         QVERIFY(!w.texts("phoneVpd").contains("Sources and caveats"));
-        QVERIFY(w.texts("phoneVpd").contains("Tap the chart to take its temperature and humidity."));
-        // A tap in the chart takes its values, and leaves no box behind.
+        QVERIFY(w.texts("phoneVpd").contains("Run a finger over the chart to read its values; a tap takes the temperature and humidity."));
+        // A tap in the chart takes its values.
         QQuickItem *chart = w.item("vpdArea");
         QVERIFY(chart);
         QQuickItem *flick = w.item("phoneVpd")->property("contentItem").value<QQuickItem *>();
@@ -553,13 +553,132 @@ private slots:
         QTest::touchEvent(w.window, finger.data()).release(0, at);
         QTRY_COMPARE(w.climate->airTemperature(), 24.0);
         QCOMPARE(w.climate->humidity(), 50.0);
-        QTest::qWait(300);
-        QVERIFY(!w.texts("phoneVpd").join('|').contains(" · 50 % · "));
         w.climate->setFollowController(true);
         QTRY_COMPARE(w.climate->humidity(), 55.0);
         QCOMPARE(w.climate->airTemperature(), 24.0);
         QVERIFY(w.texts("phoneVpd").contains("Live from the AC Infinity controller"));
+        QTRY_VERIFY(w.texts("phoneVpd").contains("Run a finger over the chart to read its values."));   // live values are not replaced
         QVERIFY2(w.problems.isEmpty(), qPrintable(w.problems.join('\n')));
+    }
+
+    // A finger on the chart reads it at once and wherever it goes; the page
+    // stands still meanwhile and no value changes. What was read goes after
+    // three seconds.
+    void aFingerReadsTheVpdChart_data() {
+        QTest::addColumn<bool>("live");
+        QTest::newRow("live") << true;
+        QTest::newRow("set by hand") << false;
+    }
+    void aFingerReadsTheVpdChart() {
+        QFETCH(bool, live);
+        PhoneWindow w;
+        QVERIFY(w.window);
+        w.window->setHeight(560);   // so that the page could scroll
+        w.climate->setFollowController(live);
+        if (!live) {
+            w.climate->setAirTemperature(30);
+            w.climate->setHumidity(40);
+        }
+        w.show(2);
+        QTRY_COMPARE(w.item("phoneVpd")->property("live").toBool(), live);
+        QQuickItem *chart = w.item("vpdArea"), *tip = w.item("vpdTip");
+        QVERIFY(chart && tip);
+        QQuickItem *flick = w.item("phoneVpd")->property("contentItem").value<QQuickItem *>();
+        const double air = w.climate->airTemperature(), humidity = w.climate->humidity();
+        const auto reads = [&](double t, double h) {
+            return tip->isVisible() && seenTexts(tip).join(' ') == QString::fromUtf8("%1 °C · %2 % · %3 kPa").arg(t).arg(h).arg(QString::number(w.climate->leafVpdAt(t, h), 'f', 2));
+        };
+        const auto unchanged = [&] { return w.climate->airTemperature() == air && w.climate->humidity() == humidity && flick->property("contentY").toDouble() == 0; };
+        // Above the finger, which would hide it, and inside the window.
+        const auto inSight = [&](const QPoint &finger) {
+            const QRectF r = tip->mapRectToScene({0, 0, tip->width(), tip->height()});
+            return r.left() >= 0 && r.right() <= w.window->width() && r.top() >= flick->mapToScene({0, 0}).y() && r.bottom() < finger.y() - 15;
+        };
+        QVERIFY(!tip->isVisible());
+        QScopedPointer<QPointingDevice> finger(QTest::createTouchDevice());
+        const auto to = [&](double x, double y) {
+            const QPoint at = w.middle(chart, x, y);
+            QTest::touchEvent(w.window, finger.data()).move(0, at);
+            QTest::qWait(12);
+            return at;
+        };
+        const QPoint start = w.middle(chart, 0.5, 0.4);
+        QTest::touchEvent(w.window, finger.data()).press(0, start);
+        QTRY_VERIFY2(reads(24, 50), qPrintable(seenTexts(tip).join(' ')));
+        QVERIFY(inSight(start));
+        // Straight down and up, which would scroll the page elsewhere.
+        for (double y = 0.4; y < 0.9; y += 0.05)
+            to(0.5, y);
+        QPoint at = to(0.5, 32.5 / 36);
+        QTRY_VERIFY2(reads(42, 50), qPrintable(seenTexts(tip).join(' ')));
+        QVERIFY(inSight(at));
+        for (double y = 0.9; y > 0.1; y -= 0.05)
+            to(0.5, y);
+        at = to(45.5 / 51, 0.5 / 36);
+        QTRY_VERIFY2(reads(10, 10), qPrintable(seenTexts(tip).join(' ')));
+        QVERIFY(inSight(at));
+        to(-0.05, -0.02);   // beyond the edge the last cell counts
+        QTRY_VERIFY2(reads(10, 100), qPrintable(seenTexts(tip).join(' ')));
+        at = to(10.5 / 51, 15.5 / 36);
+        QTRY_VERIFY2(reads(25, 80), qPrintable(seenTexts(tip).join(' ')));
+        QVERIFY(unchanged());
+        QElapsedTimer since;
+        since.start();
+        QTest::touchEvent(w.window, finger.data()).release(0, at);
+        QTest::qWait(50);
+        QVERIFY(reads(25, 80) && unchanged());
+        QTRY_VERIFY_WITH_TIMEOUT(!tip->isVisible(), 10000);
+        QVERIFY2(since.elapsed() >= 2900, qPrintable(QString::number(since.elapsed())));
+        // Resting on one place reads as well, and takes nothing.
+        QTest::touchEvent(w.window, finger.data()).press(0, start);
+        QTest::qWait(700);
+        QTest::touchEvent(w.window, finger.data()).release(0, start);
+        QTest::qWait(50);
+        QVERIFY(reads(24, 50) && unchanged());
+        // A tap takes the values, unless they are the controller's.
+        QTest::touchEvent(w.window, finger.data()).press(0, start);
+        QTest::touchEvent(w.window, finger.data()).release(0, start);
+        QTest::qWait(50);
+        QVERIFY(reads(24, 50));
+        QCOMPARE(w.climate->airTemperature(), live ? air : 24.0);
+        QCOMPARE(w.climate->humidity(), live ? humidity : 50.0);
+        QVERIFY2(w.problems.isEmpty(), qPrintable(w.problems.join('\n')));
+    }
+
+    // Scrolled so far that nothing fits above the finger, it still is in sight.
+    void whatIsReadStaysInSight() {
+        PhoneWindow w;
+        QVERIFY(w.window);
+        w.window->setHeight(560);
+        w.show(2);
+        QQuickItem *chart = w.item("vpdArea"), *tip = w.item("vpdTip");
+        QVERIFY(chart && tip);
+        QQuickItem *flick = w.item("phoneVpd")->property("contentItem").value<QQuickItem *>();
+        flick->setProperty("contentY", chart->mapToItem(flick->property("contentItem").value<QQuickItem *>(), {0, chart->height() / 2}).y());
+        QTest::qWait(60);
+        const double top = flick->mapToScene({0, 0}).y();
+        QScopedPointer<QPointingDevice> finger(QTest::createTouchDevice());
+        for (double x : {0.05, 0.3, 0.5, 0.7, 0.95}) {
+            const QPoint at(w.middle(chart, x).x(), qRound(top) + 12);
+            QTest::touchEvent(w.window, finger.data()).press(0, at);
+            QTRY_VERIFY(tip->isVisible());
+            QTest::qWait(30);
+            const QRectF r = tip->mapRectToScene({0, 0, tip->width(), tip->height()});
+            QVERIFY2(r.top() >= top && r.left() >= 0 && r.right() <= w.window->width(), qPrintable(QString::number(x)));
+            QVERIFY2(!r.contains(at), qPrintable(QString::number(x)));
+            QTest::touchEvent(w.window, finger.data()).release(0, at);
+        }
+    }
+
+    // The chart first, what is set and what comes of it below.
+    void theVpdChartStandsFirst() {
+        PhoneWindow w;
+        QVERIFY(w.window);
+        w.show(2);
+        const auto top = [&](const char *name) { return w.item(name)->mapToScene({0, 0}).y(); };
+        QVERIFY(top("vpdArea") < 250);
+        QVERIFY(top("vpdArea") + w.item("vpdArea")->height() < top("vpdStage"));
+        QVERIFY(top("vpdStage") < top("vpdResult"));
     }
 
     // A controller without its humidity is not live: the sliders stay.
@@ -595,7 +714,7 @@ private slots:
         w.window->setHeight(560);
         w.climate->setFollowController(false);
         QScopedPointer<QPointingDevice> finger(QTest::createTouchDevice());
-        for (const auto &[page, name, slider] : {std::tuple{2, "phoneVpd", "vpdAirSlider"}, {2, "phoneVpd", "vpdArea"}, {3, "phoneWater", "ecSlider"}, {3, "phoneWater", "volumeSlider"}}) {
+        for (const auto &[page, name, slider] : {std::tuple{2, "phoneVpd", "vpdAirSlider"}, {3, "phoneWater", "ecSlider"}, {3, "phoneWater", "volumeSlider"}}) {
             w.show(page);
             const auto values = [&] { return QList<double>{w.climate->airTemperature(), w.climate->humidity(), w.mixer->targetEc(), w.mixer->ratio(), w.mixer->volume()}; };
             QQuickItem *flick = w.item(name)->property("contentItem").value<QQuickItem *>(), *thing = w.item(slider);

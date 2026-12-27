@@ -213,6 +213,35 @@ private slots:
         QVERIFY2(t.w->problems.isEmpty(), qPrintable(t.w->problems.join('\n')));
     }
 
+    // The VPD page's chart is on the left, on top where there is one column;
+    // the sources come last.
+    void theVpdChartStandsFirst_data() {
+        QTest::addColumn<int>("columns");
+        QTest::newRow("480") << 1;
+        QTest::newRow("955") << 2;
+        QTest::newRow("1920") << 3;
+    }
+    void theVpdChartStandsFirst() {
+        QFETCH(int, columns);
+        PlanWindow w(38, 0);
+        QVERIFY2(w.window, qPrintable(w.problems.join('\n')));
+        w.window->setWidth(QByteArray(QTest::currentDataTag()).toInt());
+        w.page(1);
+        QTRY_VERIFY(w.shown("vpdArea") && w.item("vpdResult"));
+        QTest::qWait(80);
+        const auto place = [&](const char *name) { QQuickItem *i = w.item(name); return i->mapRectToScene({0, 0, i->width(), i->height()}); };
+        const QRectF chart = place("vpdArea"), set = place("vpdStage"), result = place("vpdResult"), sources = place("vpdSources");
+        QVERIFY(chart.top() < 250);
+        if (columns == 1) {
+            QVERIFY(chart.bottom() < set.top() && set.bottom() < result.top() && result.bottom() < sources.top());
+        } else {
+            QVERIFY(chart.right() < set.left() && chart.right() < result.left());
+            QVERIFY(columns == 2 ? set.bottom() < result.top() : set.right() < result.left());
+            QVERIFY(chart.bottom() < sources.top() && sources.right() < set.left());
+        }
+        QVERIFY2(w.problems.isEmpty(), qPrintable(w.problems.join('\n')));
+    }
+
     // Every tab's word can be read in a narrow window, also in German.
     void theTabsAreNotCutOff_data() {
         QTest::addColumn<QByteArray>("language");

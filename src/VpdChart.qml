@@ -10,8 +10,11 @@ Item {
     // False while the page follows the controller: a click must not
     // replace the live values.
     property bool pickable: true
-    // A finger hovers over nothing: no box with values then.
+    // A finger hovers over nothing: it reads the chart from the moment it is
+    // put down, and the page does not scroll under it.
     property bool touch: false
+    // What the chart is seen through; what is read stays inside.
+    property Item viewport: null
 
     // Where the tent's air has been in the last 24 hours (History::trail).
     readonly property var trail: {
@@ -160,6 +163,24 @@ Item {
         }
     }
 
+    // The place that is read, up to both scales.
+    Rectangle {
+        visible: area.reading
+        x: Math.round(root.xFor(root.cellHumidity(area.column)))
+        y: root.axisTop
+        width: 1
+        height: area.height
+        color: theme.foreground
+    }
+    Rectangle {
+        visible: area.reading
+        x: root.axisLeft
+        y: Math.round(root.yFor(root.cellTemp(area.row)))
+        width: area.width
+        height: 1
+        color: theme.foreground
+    }
+
     MouseArea {
         id: area
         x: root.axisLeft
@@ -168,22 +189,81 @@ Item {
         height: root.rows * root.cellHeight
         objectName: "vpdArea"
         hoverEnabled: !root.touch
+        preventStealing: root.touch
+        pressAndHoldInterval: 350
         cursorShape: root.pickable ? Qt.PointingHandCursor : Qt.ArrowCursor
         // Same whole-pixel edges as the drawn cells, so a click takes the cell it lands on.
         readonly property int column: root.cellAt(Math.floor(mouseX), root.axisLeft, root.cellWidth, root.columns)
         readonly property int row: root.cellAt(Math.floor(mouseY), root.axisTop, root.cellHeight, root.rows)
-        onPressed: win.endTyping()
+        // Reading leafOffset makes the text follow a new leaf offset too.
+        readonly property string values: (climate.leafOffset, root.cellTemp(row) + " °C · " + root.cellHumidity(column) + " % · "
+                                          + win.fmt(climate.leafVpdAt(root.cellTemp(row), root.cellHumidity(column)), 2) + " kPa")
+        // A finger is on the chart, or was until a moment ago.
+        property bool reading: false
+        // It moved or rested: that only reads. A short tap takes the values.
+        property bool onlyReads: false
+        property point start
+        property real viewTop: 0
+
+        onPressed: mouse => {
+            win.endTyping()
+            onlyReads = false
+            if (!root.touch)
+                return
+            start = Qt.point(mouse.x, mouse.y)
+            viewTop = root.viewport ? root.mapFromItem(root.viewport, 0, 0).y : -Infinity
+            letGo.stop()
+            reading = true
+        }
+        onPositionChanged: mouse => {
+            if (reading && Math.hypot(mouse.x - start.x, mouse.y - start.y) > Application.styleHints.startDragDistance)
+                onlyReads = true
+        }
+        onPressAndHold: mouse => {
+            onlyReads = root.touch
+            mouse.accepted = false   // or a slow click would be none
+        }
+        onReleased: letGo.restart()
+        onCanceled: letGo.restart()
         onClicked: {
-            if (!root.pickable)
+            if (!root.pickable || onlyReads)
                 return
             climate.airTemperature = root.cellTemp(row)
             climate.humidity = root.cellHumidity(column)
         }
 
+        Timer {
+            id: letGo
+            interval: 3000
+            onTriggered: area.reading = false
+        }
+
         ToolTip.visible: hoverEnabled && containsMouse
         ToolTip.delay: 150
-        // Reading leafOffset makes the text follow a new leaf offset too.
-        ToolTip.text: (climate.leafOffset, root.cellTemp(row) + " °C · " + root.cellHumidity(column) + " % · "
-                      + win.fmt(climate.leafVpdAt(root.cellTemp(row), root.cellHumidity(column)), 2) + " kPa")
+        ToolTip.text: values
+    }
+
+    // What the finger reads: above it, where it does not hide it, or beside
+    // it where the page ends above.
+    Rectangle {
+        objectName: "vpdTip"
+        readonly property real fingerX: area.x + Math.max(0, Math.min(area.width, area.mouseX))
+        readonly property real fingerY: area.y + Math.max(0, Math.min(area.height, area.mouseY))
+        readonly property bool fits: fingerY - 40 - height >= area.viewTop + 2
+        visible: area.reading
+        x: Math.max(0, Math.min(root.width - width, fits ? fingerX - width / 2
+                                                  : fingerX > root.width / 2 ? fingerX - 36 - width : fingerX + 36))
+        y: fits ? fingerY - 40 - height : Math.max(area.viewTop + 2, fingerY - height / 2)
+        width: tipText.implicitWidth + 16
+        height: tipText.implicitHeight + 10
+        radius: Math.min(6, theme.radius)
+        color: theme.surface
+        border.color: win.tint(theme.foreground, 0.3)
+        PlainLabel {
+            id: tipText
+            anchors.centerIn: parent
+            text: area.values
+            font.weight: Font.Medium
+        }
     }
 }
