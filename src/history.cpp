@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QSet>
 #include <cmath>
 
 #include "light.h"
@@ -115,6 +116,8 @@ void History::reload() {
         // day's line that could not be written is tried again.
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         updateDays(now);
+        if (m_askedPending)
+            writeAskedDays();
         const bool pruned = prune(now);
         if (pruned || m_rewritePending)
             m_rewritePending = !rewrite();
@@ -402,8 +405,14 @@ void History::forgetAskedDays() {
     writeAskedDays();
 }
 
-void History::writeAskedDays() const {
+void History::writeAskedDays() {
     if (!writer())
+        return;
+    // Not before the lines of the days are kept, or a restart would leave a
+    // day out; to ask for all of them again needs no line. What cannot be
+    // written is tried again by reload().
+    m_askedPending = true;
+    if (m_daysPending && !m_askedDays.isEmpty())
         return;
     QStringList days;
     for (const QDate &date : m_askedDays)
@@ -412,6 +421,8 @@ void History::writeAskedDays() const {
     QSaveFile file(m_dir + "/days-asked.json");
     if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(QJsonArray::fromStringList(days)).toJson()) < 0 || !file.commit())
         qWarning("calmag: cannot write %s", qPrintable(file.fileName()));
+    else
+        m_askedPending = false;
 }
 
 bool History::importDay(const QDate &date, QList<Sample> samples) {
@@ -568,6 +579,24 @@ bool History::setAsideFuture(qint64 now) {
     m_samples.erase(future, m_samples.end());
     m_rewritePending = true;
     return true;
+}
+
+QStringList History::dayKeys(double from) const {
+    QSet<QString> keys;
+    const QDate first = QDateTime::fromMSecsSinceEpoch(qint64(from)).date();
+    for (auto day = from > 0 ? m_days.lowerBound(first) : m_days.cbegin(); day != m_days.cend() && day.key() < QDate::currentDate(); ++day)
+        for (auto it = day->all.spans.cbegin(); it != day->all.spans.cend(); ++it)
+            keys.insert(it.key());
+    QStringList out(keys.cbegin(), keys.cend());
+    out.sort();
+    return out;
+}
+
+double History::firstDay() const {
+    for (auto day = m_days.cbegin(); day != m_days.lowerBound(QDate::currentDate()); ++day)
+        if (!day->all.spans.isEmpty())
+            return double(Days::startOf(day->date));
+    return 0;
 }
 
 QVariantList History::soilChannels() const {

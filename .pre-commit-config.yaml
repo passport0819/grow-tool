@@ -3,6 +3,7 @@
 # (gitleaks, ruff, shellcheck, qmllint, actionlint, zizmor offline, osv-scanner offline;
 # only findings in changed lines stop the push).
 # Set up once per clone: pre-commit install
+# (without pruef-ablauf on your machine: pre-commit install --hook-type pre-commit)
 default_install_hook_types: [pre-commit, pre-push]
 default_stages: [pre-commit]
 repos:

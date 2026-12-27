@@ -273,6 +273,7 @@ private:
     void publish();
     // AcInfinityApi::tentController for m_devices.
     int tentDevice() const;
+    void forgetDevices();
     // Forgets the login in this process only (another one signed out).
     void signOutHere(const QString &message = {});
 

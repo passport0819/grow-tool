@@ -599,6 +599,8 @@ QVariantMap Driver::preview() const {
         why = tr("No connection to the controller right now.");
     else if (controller.value("type").toInt() != KnownType)
         why = tr("This was only tried with the Controller 69 Pro.");
+    else if (!controller.value("online").toBool())
+        why = tr("The controller is offline.");
     else if (!m_plan->growKnown() && !m_plan->flipped())
         why = tr("Enter the first day of the grow on the Setup page first.");
     QStringList off;
@@ -904,11 +906,13 @@ void Driver::finish(const QString &error, const QStringList &inTheWay, const QSt
     m_run.reset();
     const Drive::Mode asked = m_request == "take" ? Take : m_request == "back" ? Back : Keep;
     const Drive::Mode mode = run ? run->mode : asked;
+    // Asked for, now or before it was cut off halfway.
+    const bool wished = asked == Back || m_asked.value("back").toBool();
     const bool newError = !error.isEmpty() && error != m_error;
     const bool newBlock = !inTheWay.isEmpty() && inTheWay != m_inTheWay;
     m_failedAt = error.isEmpty() ? 0 : QDateTime::currentMSecsSinceEpoch();
     // What went wrong stays to be read after the way back has worked.
-    if (!error.isEmpty() || !(mode == Back && asked != Back))
+    if (!error.isEmpty() || !(mode == Back && !wished))
         set("error", m_error, error);
     set("inTheWay", m_inTheWay, inTheWay);
     if (mode == asked) {   // else something was asked for meanwhile
@@ -926,6 +930,8 @@ void Driver::finish(const QString &error, const QStringList &inTheWay, const QSt
         if (mode == Back) {
             set("on", m_on, false);
             set("checked", m_checked, true);
+            if (m_request.isEmpty())   // else it is what a new request was shown
+                set("asked", m_asked, QJsonObject());
             set("before", m_before, QStringList());
             set("beforeIds", m_beforeIds, QJsonObject());
             set("values", m_values, QJsonObject());
@@ -937,7 +943,7 @@ void Driver::finish(const QString &error, const QStringList &inTheWay, const QSt
                 set("error", m_error, tr("The plan is off, but your group “%1” was not found on the controller. Look at the automations in the AC Infinity app.")
                                           .arg(run->missing.join(", ")));
             // Never without a word, whatever began it.
-            qInfo("calmag: the plan is off (%s)", asked == Back ? "asked for" : "went back by itself");
+            qInfo("calmag: the plan is off (%s)", wished ? "asked for" : "went back by itself");
             notice(tr("The plan is off"), m_error.isEmpty() ? tr("Your own groups set the controller again.") : m_error, false);
         } else {
             const std::optional<Values> old = Values::fromJson(m_values);
@@ -966,6 +972,14 @@ void Driver::finish(const QString &error, const QStringList &inTheWay, const QSt
         if (mode == Keep)
             notice(tr("The plan could not set the controller"), error, true);
         QTimer::singleShot(0, this, &Driver::tick);
+    } else if (run && mode == Back && run->writes > 0 && !m_undo) {
+        // Asked for, and cut off halfway: the plan is not to come back by
+        // itself, and the rest of the way is tried until it is done.
+        set("undo", m_undo, true);
+        set("on", m_on, false);
+        if (m_request.isEmpty())   // else it is what a new request was shown
+            set("asked", m_asked, QJsonObject{{"back", true}});
+        m_again.start();
     } else if (m_undo) {
         m_again.start();   // ports may be without a rule: soon
     } else if (newBlock) {

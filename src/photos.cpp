@@ -16,6 +16,7 @@
 #include <fcntl.h>
 #include <sys/file.h>
 #include <unistd.h>
+#include <utility>
 
 #include "platform.h"
 
@@ -141,6 +142,7 @@ void Photos::setSince(const QDate &day) {
         return;
     m_since = day;
     m_queue.clear();   // of a look that is under way; the next one goes by the new day
+    m_anew = m_status == Looking;
     ++m_revision;
     emit changed();
     if (m_timer.isActive())
@@ -232,6 +234,11 @@ void Photos::listArrived(int code, const QByteArray &out) {
         finish(NoPhone);
         return;
     }
+    if (!m_since.isValid()) {   // taken away meanwhile
+        finish(Idle);
+        return;
+    }
+    m_anew = false;   // from here on by the day as it is now
     m_phone = answer.value("phone").toString();
     const qint64 since = m_since.startOfDay().toSecsSinceEpoch();
     const QJsonArray files = answer.value("files").toArray();
@@ -265,7 +272,8 @@ void Photos::listArrived(int code, const QByteArray &out) {
 
 void Photos::fetchNext() {
     if (m_queue.isEmpty()) {
-        m_ask.clear();
+        if (!m_anew)
+            m_ask.clear();
         finish(Idle, m_truncated ? tr("Only the newest %1 photos on the phone were looked at.").arg(MostListed) : m_error);
         return;
     }
@@ -290,6 +298,12 @@ void Photos::filesArrived(const QList<Row> &rows, const QDateTime &asked, int co
     for (const Row &row : rows)
         if (const QString path = answer.object().value(QString::number(row.id)).toString(); !path.isEmpty())
             files.append({row, path});
+    if (m_anew) {   // asked for by a first day that does not count any more
+        for (const auto &[row, path] : std::as_const(files))
+            dropPreview(path, asked);
+        finish(Idle);
+        return;
+    }
     m_pool.start([this, files, asked, since = m_since, ask = m_ask] {
         QList<Result> results;
         for (const auto &[row, path] : files) {
@@ -352,6 +366,22 @@ Photos::Result Photos::examine(const Row &row, const QString &path, const QDate 
 }
 
 void Photos::store(const QList<Result> &results) {
+    if (m_anew) {
+        // Judged by a first day that does not count any more. The copies go,
+        // but for those of pictures that are here already.
+        const int before = m_revision;
+        const bool known = load();
+        if (before != m_revision)   // another window's word
+            emit changed();
+        if (known)
+            for (const Result &r : results)
+                if (!canComeBack(r.photo.hash) && std::none_of(m_photos.cbegin(), m_photos.cend(), [&](const Photo &p) {
+                        return p.hash == r.photo.hash && (p.state == Plant || p.state == Unsure);
+                    }))
+                    removeCopies(r.photo.hash);
+        finish(Idle);
+        return;
+    }
     QString error;
     QStringList refused;   // before, and copied again just now
     const bool written = change([&] {
@@ -385,22 +415,27 @@ void Photos::store(const QList<Result> &results) {
         finish(Failed, written ? error : tr("The list of the photos cannot be written."));
         return;
     }
-    for (const QString &hash : std::as_const(refused)) {
-        const bool canComeBack = std::any_of(m_undo.cbegin(), m_undo.cend(), [&](const QList<Photo> &step) {
-            return std::any_of(step.cbegin(), step.cend(), [&](const Photo &p) { return p.hash == hash; });
-        });
-        if (!canComeBack)
+    for (const QString &hash : std::as_const(refused))
+        if (!canComeBack(hash))
             removeCopies(hash);
-    }
     m_queue.remove(0, std::min<qsizetype>(Together, m_queue.size()));
     emit statusChanged();
     fetchNext();
+}
+
+// Whether undoing would need the copies of a picture.
+bool Photos::canComeBack(const QString &hash) const {
+    return std::any_of(m_undo.cbegin(), m_undo.cend(), [&](const QList<Photo> &step) {
+        return std::any_of(step.cbegin(), step.cend(), [&](const Photo &p) { return p.hash == hash; });
+    });
 }
 
 void Photos::finish(Status status, const QString &error) {
     m_queue.clear();
     m_lookLock.reset();
     setStatus(status, error);
+    if (std::exchange(m_anew, false))
+        look();
 }
 
 void Photos::setStatus(Status status, const QString &error) {

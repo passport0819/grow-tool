@@ -176,6 +176,8 @@ bool fromJson(const QJsonObject &o, Day &day) {
     for (auto it = levels.begin(); it != levels.end(); ++it) {
         QVector<double> hours(11);
         const QJsonArray a = it.value().toArray();
+        if (a.size() != hours.size() || !std::all_of(a.begin(), a.end(), [](const QJsonValue &h) { return h.isDouble(); }))
+            continue;   // damaged; what is missing is not "no light"
         for (int level = 0; level < 11; ++level)
             hours[level] = a[level].toDouble();
         if (it.key().toInt() > 0)

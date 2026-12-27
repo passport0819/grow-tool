@@ -2,6 +2,7 @@
 
 #include <QHash>
 #include <QMap>
+#include <optional>
 #include <QObject>
 #include <QVariantList>
 #include <functional>
@@ -26,7 +27,8 @@ class Alerts : public QObject {
 public:
     // What one check looks at.
     struct Reading {
-        // Whether a controller is set up at all; without one nothing is missing.
+        // Whether there is a login to the cloud; without one nothing is
+        // missing. With one, a controller that has gone from the account is.
         bool expected = false;
         bool offline = false;            // the cloud says the controller is offline
         double temperature = qQNaN();    // NaN: no fresh reading
@@ -96,7 +98,7 @@ private:
     void apply(const QJsonObject &object);
     void set(const char *key, double &field, double value, double low, double high);
     // The notices sent, as the file has them: key → when.
-    QMap<QString, qint64> readSent() const;
+    std::optional<QMap<QString, qint64>> readSent() const;
     // Takes over what another process that recorded meanwhile has sent.
     void syncSent();
     void writeState();

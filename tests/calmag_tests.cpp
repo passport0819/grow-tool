@@ -163,6 +163,18 @@ private slots:
         MixInput noMg = input(400, 3);
         noMg.epsomMgPercent = 0;
         QVERIFY(!Mix::compute(noMg).valid);
+
+        // Neither calcium nor magnesium: there is no ratio to reach.
+        MixInput bare = input(400, 3);
+        bare.tapCa = bare.tapMg = 0;
+        QVERIFY(!Mix::compute(bare).valid);
+        MixInput negative = input(400, 3);
+        negative.tapCa = -2;
+        QVERIFY(!Mix::compute(negative).valid);
+        // The EC of the RO water itself leaves no room for anything.
+        MixInput same = input(400, 3);
+        same.targetEc = same.roEc;
+        QVERIFY(Mix::compute(same).belowRo);
     }
 
     void tapWithoutMagnesiumHasNoRatio() {

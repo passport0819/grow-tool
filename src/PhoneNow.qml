@@ -136,7 +136,7 @@ Flickable {
 
         CardPanel {
             objectName: "soilCard"
-            visible: win.soilNumbers !== "" || ecowitt.host !== ""
+            visible: win.soilNumbers !== "" || ecowitt.status === 3
             padding: 14
             spacing: 12
             RowLayout {

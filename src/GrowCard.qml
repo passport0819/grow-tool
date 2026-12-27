@@ -9,6 +9,7 @@ CardPanel {
 
     Heading { text: qsTr("THIS GROW") }
     WarningBox { text: climate.saveError }
+    WarningBox { text: light.saveError }
     StageChips {
         objectName: "tentStage"
         Layout.fillWidth: true
@@ -70,7 +71,7 @@ CardPanel {
         Button {
             objectName: "bloomGuessTake"
             text: qsTr("Use this day")
-            onClicked: climate.bloomStart = bloomGuess.date
+            onClicked: { climate.bloomStart = bloomGuess.date; climate.stage = 2 }
         }
     }
 }

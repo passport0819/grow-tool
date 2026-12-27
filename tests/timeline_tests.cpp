@@ -5,8 +5,11 @@
 class TimelineTests : public QObject {
     Q_OBJECT
 
-private slots:
+public:
+    // As a private slot it would never be called.
     static void initMain() { qputenv("TZ", "Europe/Paris"); }
+
+private slots:
     void initTestCase() { QLocale::setDefault(QLocale(QLocale::English)); }
 
     // F-001

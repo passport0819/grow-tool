@@ -16,10 +16,12 @@ QtObject {
         history.dayCount
         if (climate.growStartMs > 0)
             return climate.growStartMs
-        const days = wholeGrow ? history.daySeries("temperature") : []
-        return days.length > 0 ? days[0][0] - 43200000 : 0
+        return wholeGrow ? history.firstDay() : 0
     }
-    readonly property real shownHours: wholeGrow ? Math.max(24, (Date.now() - (wholeFrom > 0 ? wholeFrom : Date.now())) / 3600000) : hours
+    readonly property real shownHours: {
+        slot   // the charts move on with it, and their left end is to stay
+        return wholeGrow ? Math.max(24, (Date.now() - (wholeFrom > 0 ? wholeFrom : Date.now())) / 3600000) : hours
+    }
     // The air with the lamps on and off in the shown time (Climate::dayNight).
     readonly property var dayNight: {
         history.count; history.dayCount; climate.stage; climate.leafOffset
@@ -75,16 +77,28 @@ QtObject {
     // The time, for what is too old to go by.
     property real now: Date.now()
     property Timer ticker: Timer { interval: 15000; running: true; repeat: true; triggeredOnStart: true; onTriggered: now = Date.now() }
+    readonly property int slot: Math.floor(now / 300000)   // changes every five minutes
     // Readings older than ten minutes say nothing about now.
     function isOld(date) { return isFinite(date.getTime()) && now - date.getTime() > 600000 }
 
+    // The whole grow also has what only the lines of its days still know: a
+    // pot or a device that has been gone for longer than readings are kept.
+    readonly property var dayKeys: { history.dayCount; return wholeGrow ? history.dayKeys(wholeFrom) : [] }
+    function withDays(numbers, prefix) {
+        const all = numbers.map(n => Number(n))
+        for (const key of dayKeys)
+            if (key.startsWith(prefix) && all.indexOf(Number(key.slice(prefix.length))) < 0)
+                all.push(Number(key.slice(prefix.length)))
+        return all.sort((a, b) => a - b)
+    }
+    readonly property var ports: withDays(history.fanPorts, "fan:")
     readonly property var recordedKeys: ["temperature", "humidity", "vpd"]
-            .concat(history.soilChannels.map(c => "soil:" + c))
-            .concat(history.hasRoom ? ["roomTemperature", "roomHumidity"] : [])
-            .concat(history.fanPorts.map(p => "fan:" + p))
+            .concat(withDays(history.soilChannels, "soil:").map(c => "soil:" + c))
+            .concat(history.hasRoom || dayKeys.some(key => key.startsWith("room")) ? ["roomTemperature", "roomHumidity"] : [])
+            .concat(ports.map(p => "fan:" + p))
             // The lamps' light, worked out from the levels of ports 1 and 2;
             // last, so the other lines keep their colours.
-            .concat(history.fanPorts.indexOf(1) >= 0 && history.fanPorts.indexOf(2) >= 0 ? ["light"] : [])
+            .concat(ports.indexOf(1) >= 0 && ports.indexOf(2) >= 0 ? ["light"] : [])
     // Lines asked for that have no readings yet: a pot that has just turned
     // up, a device that is not connected. A string, as it stays the same while
     // other lines come and go.

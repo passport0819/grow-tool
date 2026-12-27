@@ -130,7 +130,7 @@ function mix(p) {
   if (p.ratio <= tapRatio) kE = (tapCa / p.ratio - tapMg) / mgE;   // epsom per unit tap fraction
   else kG = (p.ratio * tapMg - tapCa) / GYPSUM_CA;                   // gypsum per unit tap fraction
   const slope = p.tEc - p.rEc + p.eEc * kE + GYPSUM_EC * kG;
-  const f = slope > 0 ? (p.ec - p.rEc) / slope : NaN;
+  const f = slope > 0 ? (p.ec - p.rEc) / slope : Number.NaN;
   return { f, e: kE * f, g: kG * f, tapCa, tapMg, mgE, tapRatio };
 }
 
@@ -140,11 +140,21 @@ function render() {
   const chip = ok => ok ? '<span class="chip">im Richtbereich</span>' : "";
   $("ecOut").innerHTML = chip(p.ec >= 200 && p.ec <= 400) + de(p.ec, 0) + " µS/cm";
   $("ratioOut").innerHTML = chip(p.ratio >= 2 && p.ratio <= 3.5) + de(p.ratio, 1) + " : 1";
-  const m = mix(p);
+  p.stock = p.stock > 0 ? p.stock : 0; // optional
+  const bad = ids.some(k => !(p[k] >= 0 && Number.isFinite(p[k]))) || !(p.ratio > 0) || !(p.vol > 0) || !(p.tCa + p.tMg > 0);
+  const m = bad ? { f: Number.NaN, tapRatio: Number.NaN } : mix(p);
+  if (bad || ![m.f, m.e, m.g].every(Number.isFinite)) {
+    $("tapMark").textContent = "";
+    $("items").innerHTML = "";
+    $("caOut").textContent = $("mgOut").textContent = $("ecChk").textContent = "–";
+    $("warn").hidden = false;
+    $("warn").textContent = "Mit diesen Werten lässt sich nichts mischen. Prüf sie unter „Dein Wasser und deine Salze“.";
+    return;
+  }
   $("tapMark").textContent = isFinite(m.tapRatio) ? "Leitungswasser " + de(m.tapRatio, 1) + " : 1" : "";
   const warn = [];
   let f = m.f;
-  if (!(f >= 0)) { warn.push("Diese EC liegt unter der deines Osmosewassers. Nimm eine höhere Ziel-EC."); f = 0; }
+  if (!(f > 0)) { warn.push("Diese EC liegt nicht über der deines Osmosewassers. Nimm eine höhere Ziel-EC."); f = 0; }
   if (f > 1) { warn.push("Diese EC schaffst du mit diesem Verhältnis nicht ohne mehr Salz als nötig. Gerechnet ist mit reinem Leitungswasser; die EC bleibt darunter."); f = 1; }
   const e = m.e / (m.f || 1) * f, g = m.g / (m.f || 1) * f;
   const L = p.vol;
@@ -153,7 +163,11 @@ function render() {
     ["Osmosewasser", de((1 - f) * L, 2) + " l", ""],
   ];
   if (e > 0) {
-    const note = p.stock > 0 ? "oder " + de(e * L / p.stock * 1000, 1) + " ml Stammlösung (" + de(p.stock, 0) + " g/l) · " + de(e * 1000, 0) + " mg je Liter" : de(e * 1000, 0) + " mg je Liter";
+    // The stock solution's own water takes the place of some of the RO water.
+    const stock = p.stock > 0 ? e * L / p.stock : 0, ro = (1 - f) * L - stock;
+    const note = (p.stock > 0 ? "oder " + de(stock * 1000, 1) + " ml Stammlösung (" + de(p.stock, 0) + " g/l)"
+      + (ro >= 0 ? " mit nur " + de(ro, 2) + " l Osmosewasser" : ", aber das ist mehr als das Osmosewasser: nimm eine stärkere Stammlösung") + " · " : "")
+      + de(e * 1000, 0) + " mg je Liter";
     items.push(["Bittersalz", de(e * L, 2) + " g", note]);
   }
   if (g > 0) {

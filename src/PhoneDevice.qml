@@ -17,7 +17,7 @@ Item {
     Layout.fillWidth: true
     implicitHeight: Math.max(48, words.implicitHeight + 12)
     Accessible.role: Accessible.Button
-    Accessible.name: name + (there ? " " + levelText : "")
+    Accessible.name: name + " " + (there ? levelText : qsTr("not connected"))
     Accessible.onPressAction: opened()
 
     RowLayout {

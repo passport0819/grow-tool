@@ -22,7 +22,7 @@ ColumnLayout {
         PlainLabel { Layout.fillWidth: true; elide: Text.ElideRight; text: win.soilName(soilItem.number) }
         PlainLabel {
             objectName: "soilDry:" + soilItem.number
-            visible: soilItem.dry || soilItem.old || soilItem.sensor === null
+            visible: soilItem.dry || soilItem.old || isNaN(soilItem.moisture)
             color: soilItem.old ? theme.muted : theme.warning
             font.weight: Font.DemiBold
             text: soilItem.dry ? qsTr("water now") : soilItem.old ? qsTr("old reading") : qsTr("no reading")
@@ -35,13 +35,14 @@ ColumnLayout {
         }
     }
     Rectangle {
-        visible: soilItem.sensor !== null
+        objectName: "soilBar:" + soilItem.number
+        visible: !isNaN(soilItem.moisture)
         Layout.fillWidth: true
         implicitHeight: 6
         radius: 3
         color: win.tint(theme.foreground, 0.1)
         Rectangle {
-            width: parent.width * Math.max(0, Math.min(100, isNaN(soilItem.moisture) ? 0 : soilItem.moisture)) / 100
+            width: parent.width * Math.max(0, Math.min(100, soilItem.moisture || 0)) / 100
             height: parent.height
             radius: 3
             color: theme.accent

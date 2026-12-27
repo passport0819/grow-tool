@@ -20,9 +20,13 @@ namespace {
 
 using namespace FakeCloud;
 
-// Whether at every minute of the week some switched-on entry runs the port.
+// Whether at every minute of the day some switched-on entry runs the port.
+// That can only change where an entry begins or ends, so these are looked at.
 bool covered(const QJsonArray &entries, int port) {
-    for (int minute = 0; minute < 1440; minute += 5) {
+    QSet<int> minutes{0};
+    for (const QJsonValue &e : entries)
+        minutes << num(e, "beginTime") % 1440 << num(e, "endTime") % 1440;
+    for (int minute : std::as_const(minutes)) {
         QJsonObject probe = Drive::withWindow({}, window(1 << (port - 1), minute, minute + 1, AutomationOn));
         bool hit = false;
         for (const QJsonValue &e : entries)
@@ -564,6 +568,37 @@ private slots:
         QTRY_VERIFY(!tent.driver->on() && !tent.driver->waiting() && tent.cloud.on("my light") && !tent.cloud.on("Grow Tool light"));
     }
 
+    // Asked for while the way back is still under way: also then only what was
+    // shown goes off, whether the way back ends well or halfway.
+    void aTakeOverDuringTheWayBackKeepsToWhatWasShown() {
+        for (const bool halfway : {false, true}) {
+            Tent tent;
+            QVERIFY(tent.ready() && tent.take() && tent.driver->on());
+            QTRY_VERIFY(!tent.driver->checking());
+            tent.cloud.writes.clear();
+            bool pressed = false;
+            const auto another = [&tent] { tent.cloud.change("old", "isOn", 1); };
+            tent.cloud.onWrite = [&](const QString &, QJsonArray &) {
+                if (!std::exchange(pressed, true)) {
+                    tent.driver->takeOver();
+                    if (halfway)
+                        another();
+                }
+                return QByteArray();
+            };
+            tent.driver->setNotice([&](const QString &title, const QString &, bool, const QString &) {
+                if (title == "The plan is off" && !halfway)
+                    another();
+                return true;
+            });
+            tent.driver->giveBack();
+            QTRY_VERIFY(pressed && !tent.driver->waiting() && !tent.ac->busy());
+            QVERIFY2(!tent.cloud.writes.contains("off old"), qPrintable(tent.cloud.writes.join(", ")));
+            QVERIFY(!tent.driver->on() && tent.cloud.on("old"));
+            QVERIFY2(tent.driver->error().contains("old"), qPrintable(tent.driver->error()));
+        }
+    }
+
     void aTakeOverThatFailsGoesBackByItself() {
         Tent tent;
         QVERIFY(tent.ready());
@@ -880,6 +915,47 @@ private slots:
         QVERIFY(moved.ready());
         QTRY_VERIFY(!moved.driver->waiting());
         QVERIFY(!moved.driver->on() && !moved.driver->error().isEmpty() && moved.cloud.writes.isEmpty());
+    }
+
+    // Asked to go back, and cut off halfway: that is no place to stay, and the
+    // plan must not come back by itself either.
+    void goingBackHalfwayGoesOn() {
+        Tent tent;
+        QVERIFY(tent.ready() && tent.take() && tent.driver->on());
+        QTRY_VERIFY(!tent.driver->checking());
+        tent.cloud.writes.clear();
+        tent.cloud.onWrite = [](const QString &what, QJsonArray &) {
+            return what == "on my light" ? QByteArray(R"({"code":500,"msg":"no"})") : QByteArray();
+        };
+        tent.driver->giveBack();
+        QTRY_VERIFY(!tent.driver->waiting());
+        QVERIFY(!tent.cloud.on("Grow Tool light") && !tent.cloud.on("my light"));
+        QVERIFY(!tent.driver->error().isEmpty());
+        QVERIFY(tent.driver->unfinished() && !tent.driver->on());
+        QVERIFY(tent.driver->before().contains("my light"));
+        // Also over a restart, and without anybody pressing anything.
+        tent.driver.reset();
+        tent.open();
+        QVERIFY(tent.driver->unfinished());
+        tent.cloud.onWrite = nullptr;
+        tent.ac->refresh();
+        QTRY_VERIFY(!tent.driver->unfinished());
+        QCOMPARE(tent.cloud.live, QSet<QString>({"my light", "my air"}));
+        QVERIFY(!tent.driver->on() && !tent.cloud.on("Grow Tool light") && !tent.cloud.on("Grow Tool climate"));
+        // Done as asked for: what went wrong on the way is over.
+        QCOMPARE(tent.driver->error(), QString());
+        QVERIFY2(tent.notices.last().contains("set the controller again"), qPrintable(tent.notices.last()));
+    }
+
+    // What the button would refuse is said before it is pressed.
+    void anOfflineControllerIsSaidBefore() {
+        Tent tent;
+        tent.cloud.online = false;
+        QVERIFY(tent.ready());
+        QTRY_VERIFY(tent.ac->controllers().value(0).toMap().value("automationsKnown").toBool());
+        const QVariantMap preview = tent.driver->preview();
+        QVERIFY(!preview.value("ready").toBool());
+        QCOMPARE(preview.value("why").toString(), QString("The controller is offline."));
     }
 
     // An answer without the groups that ought to be there is asked for twice.

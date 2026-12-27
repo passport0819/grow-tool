@@ -120,7 +120,7 @@ QVariantMap Exporter::save(const QString &folder) const {
     QVariantMap out{{"ok", false}, {"folder", dir}, {"files", QStringList()}, {"error", QString()}};
     const QChar decimal = QLocale::system().decimalPoint() == "," ? ',' : '.';
     const QString today = QDate::currentDate().toString(Qt::ISODate);
-    QStringList files;
+    QStringList files, made;
     const QList<QPair<QString, QString>> tables{{"grow-readings-", readings(decimal)}, {"grow-days-", daily(decimal)}};
     if (!QDir().mkpath(dir)) {
         out["error"] = tr("Could not create %1").arg(dir);
@@ -134,9 +134,15 @@ QVariantMap Exporter::save(const QString &folder) const {
             if (file.open(QIODevice::WriteOnly | QIODevice::NewOnly) || !file.exists())
                 break;
         }
+        if (file.isOpen())
+            made << file.fileName();
         const QByteArray bytes = table.toUtf8();
         if (!file.isOpen() || file.write(bytes) != bytes.size() || !file.flush()) {
             out["error"] = tr("Could not write %1: %2").arg(file.fileName(), file.errorString());
+            file.close();
+            // Part of a table would look like all of it.
+            for (const QString &path : std::as_const(made))
+                QFile::remove(path);
             return out;
         }
         files << file.fileName().section('/', -1);
