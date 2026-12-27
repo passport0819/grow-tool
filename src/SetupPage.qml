@@ -167,9 +167,7 @@ ScrollView {
                     }
                     WarningBox { text: history.error }
                     SmallText {
-                        text: !history.canRecordInBackground
-                              ? qsTr("Recorded every five minutes, also while another app is on screen; 30 days are kept on this device, and one line a day for good.")
-                              : history.backgroundRecording
+                        text: history.backgroundRecording
                               ? qsTr("A small background service records every five minutes and keeps 30 days on this computer, and one line a day for good.")
                               : qsTr("Recorded every five minutes while this window is open; 30 days are kept on this computer, and one line a day for good.")
                     }

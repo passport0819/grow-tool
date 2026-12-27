@@ -35,6 +35,11 @@ public:
     bool save(const std::function<QJsonObject()> &values, int waitMs = 200);
     QString error() const { return m_error; }
 
+    // Before a file of settings is written anew: what is there but cannot be
+    // read stays, what is damaged is put aside beside it. Returns why it must
+    // not be written, or nothing.
+    static QString spare(const QString &path);
+
 signals:
     // Things have settled: time to call save().
     void saveDue();

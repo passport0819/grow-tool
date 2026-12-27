@@ -673,6 +673,7 @@ void AcInfinity::signOutHere(const QString &message) {
     m_keyringKept = false;
     m_retriedLogin = false;
     m_devices.clear();
+    m_automations.clear();
     m_portSettings.clear();
     m_portBusy.clear();
     m_portQueued.clear();

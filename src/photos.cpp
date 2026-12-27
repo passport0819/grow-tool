@@ -234,6 +234,11 @@ void Photos::listArrived(int code, const QByteArray &out) {
         finish(NoPhone);
         return;
     }
+    if (!m_since.isValid()) {   // taken away meanwhile
+        finish(Idle);
+        return;
+    }
+    m_anew = false;   // from here on by the day as it is now
     m_phone = answer.value("phone").toString();
     const qint64 since = m_since.startOfDay().toSecsSinceEpoch();
     const QJsonArray files = answer.value("files").toArray();
@@ -361,6 +366,16 @@ Photos::Result Photos::examine(const Row &row, const QString &path, const QDate 
 }
 
 void Photos::store(const QList<Result> &results) {
+    if (m_anew) {
+        // Judged by a first day that does not count any more. The copies go,
+        // but for those of pictures that are here already.
+        if (load())
+            for (const Result &r : results)
+                if (std::none_of(m_photos.cbegin(), m_photos.cend(), [&](const Photo &p) { return p.hash == r.photo.hash; }))
+                    removeCopies(r.photo.hash);
+        finish(Idle);
+        return;
+    }
     QString error;
     QStringList refused;   // before, and copied again just now
     const bool written = change([&] {

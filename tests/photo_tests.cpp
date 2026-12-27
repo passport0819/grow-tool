@@ -319,6 +319,29 @@ private slots:
         QCOMPARE(none.status(), Photos::Idle);
         QCOMPARE(QDir(other.photos()).entryList({"*.jpg"}, QDir::Files), QStringList());
         QCOMPARE(QDir(other.cache()).entryList(QDir::Files), QStringList());
+        // The same while the list is asked for: not one is fetched.
+        none.setSince(QDate(2025, 11, 1));
+        const int fetched = other.asks("thumbs");
+        none.look();
+        none.setSince({});
+        QTRY_VERIFY(none.status() != Photos::Looking);
+        QCOMPARE(other.asks("thumbs"), fetched);
+        // And while they are judged: no copy stays.
+        once = false;
+        none.setJudge([&](const QImage &image) {
+            if (!std::exchange(once, true))
+                QMetaObject::invokeMethod(&none, [&none] { none.setSince({}); }, Qt::QueuedConnection);
+            return byColour(image);
+        }, 0.2, 0.8);
+        none.setSince(QDate(2025, 11, 1));
+        none.look();
+        QTRY_VERIFY(once && none.status() != Photos::Looking);
+        QTest::qWait(100);
+        QCOMPARE(QDir(other.photos()).entryList({"*.jpg"}, QDir::Files), QStringList());
+        // The first day again: now they come.
+        none.setSince(QDate(2025, 11, 1));
+        LOOK(none);
+        QCOMPARE(none.plants().size(), 3);
     }
 
     void theSortedOutCanBeAskedAbout() {

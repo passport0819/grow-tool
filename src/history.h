@@ -130,7 +130,8 @@ public:
     // What the kept day lines hold values of ("temperature", "soil:1", …),
     // also of what has left the readings since, and when the first of them
     // begins (ms, 0 without any). Without today, as daySeries.
-    Q_INVOKABLE QStringList dayKeys() const;
+    // from: as for daySeries.
+    Q_INVOKABLE QStringList dayKeys(double from = 0) const;
     Q_INVOKABLE double firstDay() const;
     // The day lines since `from` (ms, 0 for all) and today so far.
     QList<Days::Day> daysSince(qint64 from, qint64 now = 0) const;
@@ -231,7 +232,7 @@ private:
     bool updateDays(qint64 now);
     bool writeDays();
     void loadDays();
-    void writeAskedDays() const;
+    void writeAskedDays();
     // Moves samples from the future out of the history; false when that failed.
     bool setAsideFuture(qint64 now);
     // Whether the file ends with a whole line (or is empty or missing).
@@ -248,6 +249,7 @@ private:
     DayContext m_context;
     QMap<QDate, Days::Day> m_days;
     QSet<QDate> m_askedDays;
+    bool m_askedPending = false;   // not written yet
     // The day up to which the lines are up to date, and whether they could
     // not be written.
     QDate m_daysDone;

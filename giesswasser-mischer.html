@@ -153,7 +153,7 @@ function render() {
   $("tapMark").textContent = isFinite(m.tapRatio) ? "Leitungswasser " + de(m.tapRatio, 1) + " : 1" : "";
   const warn = [];
   let f = m.f;
-  if (!(f >= 0)) { warn.push("Diese EC liegt unter der deines Osmosewassers. Nimm eine höhere Ziel-EC."); f = 0; }
+  if (!(f > 0)) { warn.push("Diese EC liegt nicht über der deines Osmosewassers. Nimm eine höhere Ziel-EC."); f = 0; }
   if (f > 1) { warn.push("Diese EC schaffst du mit diesem Verhältnis nicht ohne mehr Salz als nötig. Gerechnet ist mit reinem Leitungswasser; die EC bleibt darunter."); f = 1; }
   const e = m.e / (m.f || 1) * f, g = m.g / (m.f || 1) * f;
   const L = p.vol;

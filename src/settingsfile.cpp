@@ -57,6 +57,20 @@ void SettingsFile::touch(const QStringList &keys) {
     m_timer.start();
 }
 
+QString SettingsFile::spare(const QString &path) {
+    QFile file(path);
+    if (!file.exists())
+        return {};
+    if (!file.open(QIODevice::ReadOnly))
+        return file.errorString();
+    const QByteArray bytes = file.readAll();
+    file.close();
+    if (bytes.trimmed().isEmpty() || QJsonDocument::fromJson(bytes).isObject())
+        return {};
+    // Moved, not copied: that needs no room on the disk.
+    return file.rename(path + ".damaged-" + QString::number(QDateTime::currentMSecsSinceEpoch())) ? QString() : file.errorString();
+}
+
 bool SettingsFile::save(const std::function<QJsonObject()> &values, int waitMs) {
     m_timer.stop();
     m_error.clear();
@@ -73,16 +87,13 @@ bool SettingsFile::save(const std::function<QJsonObject()> &values, int waitMs) 
         m_timer.start();
         return false;
     }
-    // One that is there but cannot be read would lose all it holds.
-    if (QFile there(m_path); there.exists() && !there.open(QIODevice::ReadOnly)) {
-        m_error = tr("Could not save settings to %1: %2").arg(m_path, there.errorString());
+    if (const QString why = spare(m_path); !why.isEmpty()) {
+        m_error = tr("Could not save settings to %1: %2").arg(m_path, why);
         return false;
     }
     QJsonObject object = read();
     if (!object.isEmpty())
         emit changedOutside(object);
-    else if (!m_seen.trimmed().isEmpty() && !QJsonDocument::fromJson(m_seen).isObject())   // damaged: put aside
-        QFile::copy(m_path, m_path + ".damaged-" + QString::number(QDateTime::currentMSecsSinceEpoch()));
     // Keys this version does not know stay in the file.
     const QJsonObject own = values();
     for (auto it = own.begin(); it != own.end(); ++it)

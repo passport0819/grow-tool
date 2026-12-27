@@ -1,4 +1,5 @@
 #include "light.h"
+#include "settingsfile.h"
 
 #include "acinfinity.h"
 
@@ -424,6 +425,10 @@ bool LightCalc::save(int waitMs) {
     QLockFile lock(m_path + ".lock");
     if (!lock.tryLock(waitMs) && lock.error() == QLockFile::LockFailedError) {
         m_saveTimer.start();
+        return false;
+    }
+    if (const QString why = SettingsFile::spare(m_path); !why.isEmpty()) {
+        report(tr("Could not save settings to %1: %2").arg(m_path, why));
         return false;
     }
     // First what someone else wrote meanwhile, so it is not lost.

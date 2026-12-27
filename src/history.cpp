@@ -116,6 +116,8 @@ void History::reload() {
         // day's line that could not be written is tried again.
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         updateDays(now);
+        if (m_askedPending)
+            writeAskedDays();
         const bool pruned = prune(now);
         if (pruned || m_rewritePending)
             m_rewritePending = !rewrite();
@@ -185,10 +187,7 @@ bool History::updateDays(qint64 now) {
         changed = true;
     }
     m_daysDone = today;
-    const bool waited = m_daysPending;
     m_daysPending = changed && !writeDays();
-    if (waited && !m_daysPending)
-        writeAskedDays();
     if (m_daysPending)
         setSaveError(true);
     return !m_daysPending;
@@ -396,9 +395,7 @@ QList<QDate> History::missingDays(const QDate &start, qint64 now) const {
 
 void History::setDayAsked(const QDate &date) {
     m_askedDays.insert(date);
-    // Not before its line is kept, or a restart would leave the day out.
-    if (!m_daysPending)
-        writeAskedDays();
+    writeAskedDays();
 }
 
 void History::forgetAskedDays() {
@@ -408,8 +405,13 @@ void History::forgetAskedDays() {
     writeAskedDays();
 }
 
-void History::writeAskedDays() const {
+void History::writeAskedDays() {
     if (!writer())
+        return;
+    // Not before the lines of the days are kept, or a restart would leave a
+    // day out. What cannot be written is tried again by reload().
+    m_askedPending = true;
+    if (m_daysPending)
         return;
     QStringList days;
     for (const QDate &date : m_askedDays)
@@ -418,6 +420,8 @@ void History::writeAskedDays() const {
     QSaveFile file(m_dir + "/days-asked.json");
     if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(QJsonArray::fromStringList(days)).toJson()) < 0 || !file.commit())
         qWarning("calmag: cannot write %s", qPrintable(file.fileName()));
+    else
+        m_askedPending = false;
 }
 
 bool History::importDay(const QDate &date, QList<Sample> samples) {
@@ -576,9 +580,10 @@ bool History::setAsideFuture(qint64 now) {
     return true;
 }
 
-QStringList History::dayKeys() const {
+QStringList History::dayKeys(double from) const {
     QSet<QString> keys;
-    for (auto day = m_days.cbegin(); day != m_days.lowerBound(QDate::currentDate()); ++day)
+    const QDate first = QDateTime::fromMSecsSinceEpoch(qint64(from)).date();
+    for (auto day = from > 0 ? m_days.lowerBound(first) : m_days.cbegin(); day != m_days.cend() && day.key() < QDate::currentDate(); ++day)
         for (auto it = day->all.spans.cbegin(); it != day->all.spans.cend(); ++it)
             keys.insert(it.key());
     QStringList out(keys.cbegin(), keys.cend());

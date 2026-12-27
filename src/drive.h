@@ -266,7 +266,8 @@ private:
     QString m_request, m_error, m_controller;
     QStringList m_before, m_inTheWay;
     QJsonObject m_beforeIds;   // name → ids of its entries
-    QJsonObject m_asked;       // {controller, groups} as shown with the request to begin
+    QJsonObject m_asked;       // {controller, groups} as shown with the request to begin;
+                               // {back} while going back as asked for is cut off
     QJsonObject m_values;      // as last set
     qint64 m_writtenAt = 0;
     SettingsFile m_file;

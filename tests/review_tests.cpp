@@ -122,6 +122,20 @@ private slots:
         QVERIFY(kept.open(QIODevice::ReadOnly));
         QCOMPARE(kept.readAll(), QByteArray("{\"targetEc\": 310, "));
         QCOMPARE(Mixer(path).ratio(), 5.0);
+        // The light page keeps its own file, the same way.
+        const QString lightPath = dir.path() + "/l.json";
+        QFile lightFile(lightPath);
+        QVERIFY(lightFile.open(QIODevice::WriteOnly) && lightFile.write("{\"level\": 3, ") > 0);
+        lightFile.close();
+        LightCalc light(lightPath);
+        light.setLevel(6);
+        QVERIFY(light.save());
+        QCOMPARE(QDir(dir.path()).entryList({"l.json.damaged-*"}, QDir::Files).size(), 1);
+        QVERIFY(lightFile.setPermissions(QFile::WriteOwner));
+        light.setLevel(7);
+        if (!lightFile.open(QIODevice::ReadOnly))
+            QVERIFY(!light.save() && !light.saveError().isEmpty());
+        QVERIFY(lightFile.setPermissions(QFile::ReadOwner | QFile::WriteOwner));
     }
 
     // The notices sent cannot be read for a moment: they are not sent again.
@@ -208,9 +222,27 @@ private slots:
         QCOMPARE(history.dayCount(), 5);
         QVERIFY(history.soilChannels().isEmpty());
         QCOMPARE(history.dayKeys(), QStringList{"soil:7"});
+        // Of an earlier grow: not among the lines of this one.
+        QCOMPARE(history.dayKeys(double(Days::startOf(today.addDays(-40)))), QStringList());
         QCOMPARE(history.firstDay(), double(Days::startOf(today.addDays(-50))));
         QCOMPARE(history.daySeries("soil:7").size(), 5);
         QVERIFY(history.daysSince(0).first().levelHours.isEmpty());
+    }
+
+    // Which days the cloud was asked for could not be written: tried again.
+    void theDaysAskedForAreWrittenLater() {
+        QTemporaryDir dir;
+        History history(dir.path());
+        QVERIFY(history.writer());
+        const QString path = dir.path() + "/days-asked.json";
+        QVERIFY(QDir().mkpath(path + "/full"));
+        const QDate day = QDate::currentDate().addDays(-60);
+        history.setDayAsked(day);
+        QVERIFY(QDir(path).removeRecursively());
+        history.reload();
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(file.readAll().contains(day.toString(Qt::ISODate).toUtf8()));
     }
 
     // What the day before the change is taken from sets the stage as well.

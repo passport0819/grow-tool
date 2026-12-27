@@ -911,6 +911,9 @@ private slots:
         QTRY_VERIFY(!tent.driver->unfinished());
         QCOMPARE(tent.cloud.live, QSet<QString>({"my light", "my air"}));
         QVERIFY(!tent.driver->on() && !tent.cloud.on("Grow Tool light") && !tent.cloud.on("Grow Tool climate"));
+        // Done as asked for: what went wrong on the way is over.
+        QCOMPARE(tent.driver->error(), QString());
+        QVERIFY2(tent.notices.last().contains("set the controller again"), qPrintable(tent.notices.last()));
     }
 
     // What the button would refuse is said before it is pressed.

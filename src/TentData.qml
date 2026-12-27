@@ -18,7 +18,10 @@ QtObject {
             return climate.growStartMs
         return wholeGrow ? history.firstDay() : 0
     }
-    readonly property real shownHours: wholeGrow ? Math.max(24, (Date.now() - (wholeFrom > 0 ? wholeFrom : Date.now())) / 3600000) : hours
+    readonly property real shownHours: {
+        slot   // the charts move on with it, and their left end is to stay
+        return wholeGrow ? Math.max(24, (Date.now() - (wholeFrom > 0 ? wholeFrom : Date.now())) / 3600000) : hours
+    }
     // The air with the lamps on and off in the shown time (Climate::dayNight).
     readonly property var dayNight: {
         history.count; history.dayCount; climate.stage; climate.leafOffset
@@ -80,7 +83,7 @@ QtObject {
 
     // The whole grow also has what only the lines of its days still know: a
     // pot or a device that has been gone for longer than readings are kept.
-    readonly property var dayKeys: { history.dayCount; return wholeGrow ? history.dayKeys() : [] }
+    readonly property var dayKeys: { history.dayCount; return wholeGrow ? history.dayKeys(wholeFrom) : [] }
     function withDays(numbers, prefix) {
         const all = numbers.map(n => Number(n))
         for (const key of dayKeys)
@@ -91,7 +94,7 @@ QtObject {
     readonly property var ports: withDays(history.fanPorts, "fan:")
     readonly property var recordedKeys: ["temperature", "humidity", "vpd"]
             .concat(withDays(history.soilChannels, "soil:").map(c => "soil:" + c))
-            .concat(history.hasRoom || dayKeys.indexOf("roomTemperature") >= 0 ? ["roomTemperature", "roomHumidity"] : [])
+            .concat(history.hasRoom || dayKeys.some(key => key.startsWith("room")) ? ["roomTemperature", "roomHumidity"] : [])
             .concat(ports.map(p => "fan:" + p))
             // The lamps' light, worked out from the levels of ports 1 and 2;
             // last, so the other lines keep their colours.
