@@ -47,10 +47,10 @@ Calculator" spreadsheet: the same formula as its chart tab and the same bands
 per growth stage (cuttings, vegetative, flowering). It shows the humidity range
 that is ideal at the current temperature and a chart of 10–45 °C against
 0–100 % humidity, shaded by zone; a click on the chart takes its values. On the
-phone a finger on the chart reads them wherever it goes, and a tap takes them. A line
-in the chart shows where the tent was in the last 24 hours, solid with the
-lamps on and dotted with them off. The
-bands are the manufacturer's guide values.
+phone a finger on the chart reads them wherever it goes, and a tap takes them.
+While the page follows the controller, neither takes anything. A line in the
+chart shows where the tent was in the last 24 hours, solid with the lamps on and
+dotted with them off. The bands are the manufacturer's guide values.
 
 It also shows the dew point and how far the leaves are above it, and warns of
 grey mould (Botrytis): from 80 % humidity at 10–29 °C (University of Kentucky
