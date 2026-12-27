@@ -207,7 +207,7 @@ Item {
 
         onPressed: mouse => {
             win.endTyping()
-            onlyReads = false
+            onlyReads = root.touch && !root.pickable   // as it was when touched
             if (!root.touch)
                 return
             start = Qt.point(mouse.x, mouse.y)
@@ -254,7 +254,7 @@ Item {
         readonly property real beside: fingerX > root.width / 2 ? fingerX - 36 - width : fingerX + 36
         readonly property bool hasRoom: beside >= 0 && beside + width <= root.width
         x: fits || !hasRoom ? Math.max(0, Math.min(root.width - width, fingerX - width / 2)) : beside
-        y: fits ? fingerY - 40 - height : hasRoom ? Math.max(area.viewTop + 2, fingerY - height / 2) : fingerY + 40
+        y: fits ? fingerY - 40 - height : hasRoom ? Math.max(area.viewTop + 2, fingerY - height / 2) : Math.max(area.viewTop + 2, fingerY + 40)
         width: tipText.implicitWidth + 16
         height: tipText.implicitHeight + 10
         radius: Math.min(6, theme.radius)

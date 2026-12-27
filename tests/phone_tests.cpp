@@ -544,8 +544,6 @@ private slots:
         // A tap in the chart takes its values.
         QQuickItem *chart = w.item("vpdArea");
         QVERIFY(chart);
-        QQuickItem *flick = w.item("phoneVpd")->property("contentItem").value<QQuickItem *>();
-        flick->setProperty("contentY", chart->mapToItem(flick->property("contentItem").value<QQuickItem *>(), {0, 0}).y() - 100);
         QTest::qWait(60);
         QScopedPointer<QPointingDevice> finger(QTest::createTouchDevice());
         const QPoint at = w.middle(chart, 0.5, 0.4);
@@ -672,8 +670,36 @@ private slots:
             const QRectF r = tip->mapRectToScene({0, 0, tip->width(), tip->height()});
             QVERIFY2(r.top() >= top && r.left() >= 0 && r.right() <= w.window->width(), qPrintable(QString::number(x)));
             QVERIFY2(!r.contains(at), qPrintable(QString::number(x)));
-            QTest::touchEvent(w.window, finger.data()).release(0, at);
+            // On past the upper edge: it does not follow out of sight.
+            const QPoint beyond = at - QPoint(0, 60);
+            QTest::touchEvent(w.window, finger.data()).move(0, beyond);
+            QTest::qWait(30);
+            QVERIFY2(tip->mapToScene({0, 0}).y() >= top, qPrintable(QString::number(x)));
+            QTest::touchEvent(w.window, finger.data()).release(0, beyond);
         }
+        // Below the lowest rows it lies over the legend, not under it.
+        QQuickItem *whole = chart->parentItem();
+        for (QQuickItem *other : whole->parentItem()->childItems())
+            QVERIFY(other == whole || other->z() < whole->z());
+    }
+
+    // The connection lost between touch and letting go: the tap was one on
+    // live values and takes nothing.
+    void aTapOnLiveValuesTakesNothingLater() {
+        PhoneWindow w;
+        QVERIFY(w.window);
+        w.climate->setFollowController(true);
+        w.show(2);
+        QTRY_VERIFY(w.item("phoneVpd")->property("live").toBool());
+        const double air = w.climate->airTemperature(), humidity = w.climate->humidity();
+        QScopedPointer<QPointingDevice> finger(QTest::createTouchDevice());
+        const QPoint at = w.middle(w.item("vpdArea"), 0.2, 0.8);
+        QTest::touchEvent(w.window, finger.data()).press(0, at);
+        w.climate->setFollowController(false);
+        QTest::touchEvent(w.window, finger.data()).release(0, at);
+        QTest::qWait(50);
+        QCOMPARE(w.climate->airTemperature(), air);
+        QCOMPARE(w.climate->humidity(), humidity);
     }
 
     // The chart first, then the leaf VPD as it is now, what is set below.
@@ -713,7 +739,7 @@ private slots:
         w.climate->setFollowController(false);
     }
 
-    // Scrolling with the finger on a slider or on the chart changes no value.
+    // Scrolling with the finger on a slider changes no value.
     void scrollingChangesNothing() {
         PhoneWindow w;
         QVERIFY(w.window);

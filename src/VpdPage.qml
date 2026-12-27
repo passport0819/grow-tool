@@ -96,6 +96,7 @@ ScrollView {
 
                     VpdChart {
                         id: chart
+                        z: 1   // what is read may reach over the legend
                         Layout.fillWidth: true
                         zoneColor: page.zoneColor
                         pickable: !page.live
