@@ -9,7 +9,17 @@
         <file alias="phone/theme/colors.toml">phone/theme/colors.toml</file>
         <file alias="icons/now.svg">icons/now.svg</file>
         <file alias="icons/history.svg">icons/history.svg</file>
+        <file alias="icons/vpd.svg">icons/vpd.svg</file>
+        <file alias="icons/water.svg">icons/water.svg</file>
         <file alias="icons/setup.svg">icons/setup.svg</file>
+        <file alias="VpdPage.qml">VpdPage.qml</file>
+        <file alias="VpdChart.qml">VpdChart.qml</file>
+        <file alias="MixerPage.qml">MixerPage.qml</file>
+        <file alias="TargetSlider.qml">TargetSlider.qml</file>
+        <file alias="WishSlider.qml">WishSlider.qml</file>
+        <file alias="Columns.qml">Columns.qml</file>
+        <file alias="Block.qml">Block.qml</file>
+        <file alias="Sources.qml">Sources.qml</file>
         <file alias="AppWindow.qml">AppWindow.qml</file>
         <file alias="TentData.qml">TentData.qml</file>
         <file alias="HistoryPanel.qml">HistoryPanel.qml</file>

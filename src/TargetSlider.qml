@@ -35,7 +35,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         spacing: 8
-        PlainLabel { text: root.label; font.weight: Font.Medium; Layout.fillWidth: true; elide: Text.ElideRight }
+        PlainLabel { text: root.label; font.weight: Font.Medium; Layout.fillWidth: true; wrapMode: Text.Wrap }
         Rectangle {
             visible: root.inBand
             radius: height / 2

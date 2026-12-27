@@ -11,9 +11,14 @@ ScrollView {
 
     // Only the visible page reacts to its keyboard shortcuts.
     property bool active: false
+    // Used with fingers, on the phone.
+    property bool touch: false
+    property bool sourcesShown: true
     // Air values come from the controller; the sliders only show them.
     readonly property bool live: climate.followController && acinfinity.status === 2
-                                 && acinfinity.controllers.some(c => c.online && isFinite(c.temperature))
+                                 && gives(acinfinity.controllers[acinfinity.tentIndex])
+    // The tent's controller, the one the values are taken from.
+    function gives(c) { return c !== undefined && c.online && isFinite(c.temperature) && isFinite(c.humidity) }
 
     readonly property string title: qsTr("VPD")
     readonly property var stageNames: [qsTr("Cuttings"), qsTr("Vegetative"), qsTr("Flowering")]
@@ -76,11 +81,91 @@ ScrollView {
                 WarningBox { text: climate.saveError }
 
                 CardPanel {
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Heading { text: qsTr("CHART") }
+                        PlainLabel {
+                            text: qsTr("%1, leaf %2 °C").arg(page.stageNames[climate.stage])
+                                                        .arg((climate.leafOffset > 0 ? "+" : "") + win.fmt(climate.leafOffset, 1))
+                            color: theme.muted
+                            font.pixelSize: 12
+                        }
+                    }
+
+                    VpdChart {
+                        id: chart
+                        z: 1   // what is read may reach over the legend
+                        Layout.fillWidth: true
+                        zoneColor: page.zoneColor
+                        pickable: !page.live
+                        touch: page.touch
+                        viewport: page
+                    }
+
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 12
+                        Repeater {
+                            model: [3, 2, 1, 0]
+                            delegate: Row {
+                                required property int modelData
+                                spacing: 6
+                                Rectangle {
+                                    width: 12; height: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    radius: Math.min(3, theme.radius)
+                                    color: page.zoneColor(modelData)
+                                    border.width: modelData === 0 ? 1 : 0
+                                    border.color: win.tint(theme.foreground, 0.3)
+                                }
+                                PlainLabel {
+                                    font.pixelSize: 12
+                                    color: theme.muted
+                                    text: modelData === 0
+                                          ? page.zoneNames[0]
+                                          : page.zoneNames[modelData] + " " + page.range(climate.bands[6 - 2 * modelData],
+                                                                                          climate.bands[7 - 2 * modelData], 2)
+                                }
+                            }
+                        }
+                    }
+
+                    PlainLabel {
+                        visible: chart.trail.length > 1
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        color: theme.muted
+                        font.pixelSize: 12
+                        text: qsTr("The line is the tent over the last 24 hours: solid with the lamps on, dotted with them off.")
+                    }
+
+                    PlainLabel {
+                        visible: page.touch || chart.pickable
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        color: theme.muted
+                        font.pixelSize: 12
+                        text: !page.touch ? qsTr("Click the chart to take its temperature and humidity.")
+                            : chart.pickable ? qsTr("Run a finger over the chart to read its values; a tap takes the temperature and humidity.")
+                                             : qsTr("Run a finger over the chart to read its values.")
+                    }
+                }
+            }
+
+            Block {
+                // On the phone what is read comes before what is set.
+                place: page.touch ? 2 : 1
+                column: Math.min(1, grid.count - 1)
+
+                CardPanel {
                     spacing: 20
 
                     StageChips {
                         objectName: "vpdStage"
                         Layout.fillWidth: true
+                        pad: page.touch ? 24 : 16
                         names: page.chipNames
                         current: light.stageIndex
                         onPicked: index => light.stageIndex = index
@@ -121,6 +206,7 @@ ScrollView {
                     TargetSlider {
                         visible: !page.live
                         Layout.fillWidth: true
+                        objectName: "vpdAir"
                         label: qsTr("Air temperature")
                         valueText: win.fmt(climate.airTemperature, 1) + " °C"
                         showBand: false
@@ -160,10 +246,11 @@ ScrollView {
             }
 
             Block {
-                place: 1
-                column: grid.count === 3 ? 1 : 0
+                place: page.touch ? 1 : 2
+                column: grid.count - 1
 
                 CardPanel {
+                    objectName: "vpdResult"
                     color: Qt.tint(theme.surface, win.tint(theme.accent, 0.12))
                     border.width: 0
                     spacing: 12
@@ -250,76 +337,8 @@ ScrollView {
             }
 
             Block {
-                place: 2
-                column: grid.count - 1
-
-                CardPanel {
-                    spacing: 10
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Heading { text: qsTr("CHART") }
-                        PlainLabel {
-                            text: qsTr("%1, leaf %2 °C").arg(page.stageNames[climate.stage])
-                                                        .arg((climate.leafOffset > 0 ? "+" : "") + win.fmt(climate.leafOffset, 1))
-                            color: theme.muted
-                            font.pixelSize: 12
-                        }
-                    }
-
-                    VpdChart {
-                        id: chart
-                        Layout.fillWidth: true
-                        zoneColor: page.zoneColor
-                        pickable: !page.live
-                    }
-
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: 12
-                        Repeater {
-                            model: [3, 2, 1, 0]
-                            delegate: Row {
-                                required property int modelData
-                                spacing: 6
-                                Rectangle {
-                                    width: 12; height: 12
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    radius: Math.min(3, theme.radius)
-                                    color: page.zoneColor(modelData)
-                                    border.width: modelData === 0 ? 1 : 0
-                                    border.color: win.tint(theme.foreground, 0.3)
-                                }
-                                PlainLabel {
-                                    font.pixelSize: 12
-                                    color: theme.muted
-                                    text: modelData === 0
-                                          ? page.zoneNames[0]
-                                          : page.zoneNames[modelData] + " " + page.range(climate.bands[6 - 2 * modelData],
-                                                                                          climate.bands[7 - 2 * modelData], 2)
-                                }
-                            }
-                        }
-                    }
-
-                    PlainLabel {
-                        visible: chart.trail.length > 1
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        color: theme.muted
-                        font.pixelSize: 12
-                        text: qsTr("The line is the tent over the last 24 hours: solid with the lamps on, dotted with them off.")
-                    }
-
-                    PlainLabel {
-                        visible: chart.pickable
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        color: theme.muted
-                        font.pixelSize: 12
-                        text: qsTr("Click the chart to take its temperature and humidity.")
-                    }
-                }
+                place: 3
+                shown: page.sourcesShown
 
                 CardPanel {
                     Sources {

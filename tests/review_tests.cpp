@@ -181,6 +181,35 @@ private slots:
         QCOMPARE(sent, 1);
     }
 
+    // A list of notices that could not be written is written later, so that
+    // they are not sent again after a restart.
+    void noticesSentAreWrittenLater() {
+        QTemporaryDir dir;
+        const QString state = dir.path() + "/sent.json";
+        QVERIFY(QDir().mkpath(state + "/full"));
+        qint64 now = QDateTime::currentMSecsSinceEpoch();
+        Alerts::Reading warm;
+        warm.expected = true;
+        warm.temperature = 31;
+        warm.humidity = 50;
+        int sent = 0;
+        const auto count = [&](const QString &, const QString &, bool, const QString &) { return ++sent > 0; };
+        {
+            Alerts alerts(dir.path() + "/a.json", state);
+            alerts.setSender(count);
+            for (int i = 0; i < Alerts::ChecksOff; ++i)
+                alerts.check(warm, now += History::SpacingMs);
+            QCOMPARE(sent, 1);
+            QVERIFY(QDir(state).removeRecursively());
+            alerts.check(warm, now += History::SpacingMs);
+        }
+        Alerts again(dir.path() + "/a.json", state);
+        again.setSender(count);
+        for (int i = 0; i < Alerts::ChecksOff; ++i)
+            again.check(warm, now += History::SpacingMs);
+        QCOMPARE(sent, 1);
+    }
+
     // Signed in twice in a row: the first answer does not count any more.
     void onlyTheLastSignInCounts() {
         FakeServer server;

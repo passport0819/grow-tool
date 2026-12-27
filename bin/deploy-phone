@@ -1,9 +1,10 @@
 #!/bin/sh
-# Puts the phone's app from bin/build-phone on the phone and starts it.
-#   bin/deploy-phone              install and start
+# Puts the phone's app from bin/build-phone on the phone; it is opened there by hand.
+#   bin/deploy-phone              install
 #   bin/deploy-phone --settings   also copy this computer's stage, days,
-#                                 strains, leaf offset, lamp levels, pots' limits and gateway
-#                                 address, and its history, over the phone's
+#                                 strains, leaf offset, lamp levels, water and salts, pots'
+#                                 limits and gateway address, and its history, over the phone's
+#   bin/deploy-phone --water      also copy the watering page's values only
 # Copying puts the open build on the phone (bin/build-phone --open), copies,
 # and puts the closed one over it, so that nothing can be read out over USB
 # afterwards. What is copied is compared and never shown. The sign-in is not
@@ -26,8 +27,12 @@ fail() { echo "$1" >&2; exit 1; }
 settings=no
 case "${1:-}" in
 "") ;;
---settings) settings=yes ;;
-*) fail "bin/deploy-phone [--settings]" ;;
+--settings) settings=yes files="vpd.json light.json alerts.json sensors.json settings.json" records="history.jsonl days.jsonl days-asked.json" ;;
+--water)
+    settings=yes files="settings.json" records=""
+    [ -f "$CONF/settings.json" ] || fail "this computer has no values of the watering page"
+    ;;
+*) fail "bin/deploy-phone [--settings | --water]" ;;
 esac
 
 # Everything is checked here before the phone is touched.
@@ -63,15 +68,15 @@ if [ $settings = yes ]; then
     is_open "$OPEN" || fail "$OPEN is not an open build; run bin/build-phone --open"
     # Copies, as the recorder may add a line meanwhile.
     mkdir "$tmp/settings" "$tmp/data"
-    for f in vpd.json light.json alerts.json sensors.json; do
+    for f in $files; do
         [ ! -f "$CONF/$f" ] || cp "$CONF/$f" "$tmp/settings/$f"
     done
-    for f in history.jsonl days.jsonl days-asked.json; do
+    for f in $records; do
         [ ! -f "$DATA/$f" ] || cp "$DATA/$f" "$tmp/data/$f"
     done
     for f in "$tmp"/settings/*.json; do
-        [ ! -f "$f" ] || python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$f" 2>/dev/null ||
-            fail "$(basename "$f") of this computer is not valid JSON"
+        [ ! -f "$f" ] || python3 -c 'import json,sys; sys.exit(not isinstance(json.load(open(sys.argv[1])), dict))' "$f" 2>/dev/null ||
+            fail "$(basename "$f") of this computer does not hold settings"
     done
 fi
 
@@ -88,6 +93,11 @@ else
         fail "the connected device does not have the app; set PHONE to its serial to install it there"
 fi
 sum() { md5sum | cut -d' ' -f1; }
+
+# Closed first: Android starts an app that was open again by itself after the
+# update. A start of our own next to that was cleared away while Qt was still
+# waiting for the screen, and the app hung (27.12.2026, screen off).
+a shell am force-stop $PKG </dev/null
 
 if [ $settings = yes ]; then
     opened=yes
@@ -136,6 +146,4 @@ else
 fi
 ! a shell run-as $PKG true </dev/null >/dev/null 2>&1 || fail "the app's files are open to USB debugging"
 echo "installed $(a shell dumpsys package $PKG </dev/null | sed -n 's/.*versionName=//p' | head -1)"
-a shell am force-stop $PKG </dev/null
-a shell am start -n $PKG/org.qtproject.qt.android.bindings.QtActivity </dev/null >/dev/null
-echo "started"
+echo "open it on the phone"

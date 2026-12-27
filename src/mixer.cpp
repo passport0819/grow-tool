@@ -41,6 +41,11 @@ Mixer::~Mixer() {
         write(3000);
 }
 
+void Mixer::flush() {
+    if (m_file.pending())
+        save();
+}
+
 void Mixer::setMassUnits(bool value) {
     if (value == m_massUnits)
         return;

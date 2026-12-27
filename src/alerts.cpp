@@ -116,7 +116,6 @@ void Alerts::check(const Reading &r, qint64 now) {
     if (now < m_lastCheck || now - m_lastCheck > 3 * History::SpacingMs)
         m_state.removeIf([](const auto &entry) { return entry.value().sent == 0; });
     m_lastCheck = now;
-    const QHash<QString, State> before = m_state;
     const QLocale locale;
     const auto number = [&locale](double value, int decimals) { return locale.toString(value, 'f', decimals); };
 
@@ -157,7 +156,7 @@ void Alerts::check(const Reading &r, qint64 now) {
                 tr("%1: %2 % soil moisture, below your %3 %.").arg(name, number(moisture, 0), number(it.value(), 0)), false);
     }
 
-    if (sentOf(before) != sentOf(m_state))
+    if (sentOf(m_state) != m_onDisk)   // also what could not be written before
         writeState();
 }
 
@@ -173,7 +172,6 @@ void Alerts::remind(const QList<Reminder> &reminders, qint64 now) {
     if (now == 0)
         now = QDateTime::currentMSecsSinceEpoch();
     syncSent();
-    const QHash<QString, State> before = m_state;
     QStringList keys;
     for (const Reminder &r : reminders) {
         const QString key = "care:" + r.key;
@@ -185,7 +183,7 @@ void Alerts::remind(const QList<Reminder> &reminders, qint64 now) {
     // hours before nine give, and those must not repeat yesterday's notice.
     if (!keys.isEmpty())
         m_state.removeIf([&keys](const auto &entry) { return entry.key().startsWith("care:") && !keys.contains(entry.key()); });
-    if (sentOf(before) != sentOf(m_state))
+    if (sentOf(m_state) != m_onDisk)   // also what could not be written before
         writeState();
 }
 

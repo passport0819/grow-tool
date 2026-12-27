@@ -46,10 +46,11 @@ difference to the air, rebuilt from the Pulse Grow "VPD Chart Maker and
 Calculator" spreadsheet: the same formula as its chart tab and the same bands
 per growth stage (cuttings, vegetative, flowering). It shows the humidity range
 that is ideal at the current temperature and a chart of 10–45 °C against
-0–100 % humidity, shaded by zone; a click on the chart takes its values. A line
-in the chart shows where the tent was in the last 24 hours, solid with the
-lamps on and dotted with them off. The
-bands are the manufacturer's guide values.
+0–100 % humidity, shaded by zone; a click on the chart takes its values. On the
+phone a finger on the chart reads them wherever it goes, and a tap takes them.
+While the page follows the controller, neither takes anything. A line in the
+chart shows where the tent was in the last 24 hours, solid with the lamps on and
+dotted with them off. The bands are the manufacturer's guide values.
 
 It also shows the dew point and how far the leaves are above it, and warns of
 grey mould (Botrytis): from 80 % humidity at 10–29 °C (University of Kentucky
@@ -213,8 +214,9 @@ Built with CMake and Qt 6.12.
 ### Android phone
 
 An app of its own for a phone (`org.omarchy.growtool`, Android 9 or later,
-arm64), from the same code as the Tent page: the air, the lamps, the devices
-and the pots now, and the history. It only reads: whatever would change the
+arm64), from the same code as the desktop's pages: the air, the lamps, the
+devices and the pots now, the history, the leaf VPD and the watering mixer. It
+only reads: whatever would change the
 controller is refused before it is sent, so it cannot get in the way of the
 computer that carries out the plan. Nothing of it runs while it is not on
 screen; what it missed it gets from the AC Infinity cloud when it is opened.
@@ -227,13 +229,14 @@ bin/build-phone --open       # needs ~/Android: NDK r30, platform 37, Qt 6.12.1 
 bin/build-phone
 PHONE=<serial> bin/deploy-phone --settings   # the first time; copies the stage, days,
                                              # strains, leaf offset, lamp levels, limits, the
-                                             # gateway's address and the history
+                                             # gateway's address, water and salts, and the history
+bin/deploy-phone --water     # copies the watering page's values only (needs both builds)
 bin/deploy-phone             # later versions
 CALMAG_LOOK_PHONE=1 bin/look pics 412 830    # pictures of its pages
 ```
 
 The sign-in to AC Infinity is typed on the phone and kept there, encrypted with
-a key from the Android Keystore. With `--settings` a build whose files adb can
+a key from the Android Keystore. With `--settings` or `--water` a build whose files adb can
 reach is on the phone for a moment; the closed one replaces it.
 
 The app is signed with the debug key that the Android tools made on your

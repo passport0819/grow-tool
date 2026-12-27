@@ -71,6 +71,19 @@ inline bool liveAir(const AcInfinity &ac, double &temperature, double &humidity)
     return liveAir(ac.controllers(), temperature, humidity);
 }
 
+// The VPD page follows the controller when asked to.
+inline void followAir(Climate &climate, AcInfinity &ac) {
+    const auto follow = [&climate, &ac] {
+        double t = 0, h = 0;
+        if (climate.followController() && liveAir(ac, t, h) && std::isfinite(h)) {
+            climate.setAirTemperature(std::round(t * 10) / 10);
+            climate.setHumidity(std::round(h));
+        }
+    };
+    QObject::connect(&ac, &AcInfinity::controllersChanged, &climate, follow);
+    QObject::connect(&climate, &Climate::followControllerChanged, &ac, follow);   // not once that is gone
+}
+
 // Each controller port's latest run in the history: the highest speed it ran
 // at and when it was last seen running (two hours without it start a new
 // run, as AcInfinity counts). Looks back a day; older runs do not matter.
