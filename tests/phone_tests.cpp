@@ -861,7 +861,15 @@ private slots:
         QCOMPARE(read("phone/files/settings/calmag/drive.json"), QByteArray("(none)"));
         QCOMPARE(read("phone/files/settings/calmag/settings.json"), read("conf/calmag/settings.json"));
         QCOMPARE(read("app"), QByteArray("closed"));
-        QVERIFY2(run({}) == 0, qPrintable(said));   // it has the app now
+        // Android starts an app that was open again after an update; a second
+        // start then hung. So it is closed first, and started by nobody.
+        for (const QStringList &how : {QStringList{}, QStringList{"--settings"}}) {
+            QFile::remove(root.filePath("log"));
+            QVERIFY2(run(how) == 0, qPrintable(said));   // it has the app now
+            const QByteArray log = read("log");
+            QVERIFY2(log.contains("am force-stop") && log.indexOf("am force-stop") < log.indexOf(" install "), log);
+            QVERIFY2(!log.contains("am start"), log);
+        }
         // Something went wrong on the way: said, and the open build does not stay.
         // The files before the one that failed are not taken over either.
         const QByteArray before = read("phone/files/settings/calmag/sensors.json");

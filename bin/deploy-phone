@@ -1,6 +1,6 @@
 #!/bin/sh
-# Puts the phone's app from bin/build-phone on the phone and starts it.
-#   bin/deploy-phone              install and start
+# Puts the phone's app from bin/build-phone on the phone; it is opened there by hand.
+#   bin/deploy-phone              install
 #   bin/deploy-phone --settings   also copy this computer's stage, days,
 #                                 strains, leaf offset, lamp levels, water and salts, pots'
 #                                 limits and gateway address, and its history, over the phone's
@@ -94,6 +94,11 @@ else
 fi
 sum() { md5sum | cut -d' ' -f1; }
 
+# Closed first: Android starts an app that was open again by itself after the
+# update. A start of our own next to that was cleared away while Qt was still
+# waiting for the screen, and the app hung (27.12.2026, screen off).
+a shell am force-stop $PKG </dev/null
+
 if [ $settings = yes ]; then
     opened=yes
     a install -r "$OPEN" >/dev/null
@@ -141,6 +146,4 @@ else
 fi
 ! a shell run-as $PKG true </dev/null >/dev/null 2>&1 || fail "the app's files are open to USB debugging"
 echo "installed $(a shell dumpsys package $PKG </dev/null | sed -n 's/.*versionName=//p' | head -1)"
-a shell am force-stop $PKG </dev/null
-a shell am start -n $PKG/org.qtproject.qt.android.bindings.QtActivity </dev/null >/dev/null
-echo "started"
+echo "open it on the phone"
