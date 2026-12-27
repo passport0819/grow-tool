@@ -637,6 +637,15 @@ void AcInfinity::login(const QString &email, const QString &password, bool remem
             signOutHere();
             return;
         }
+        if (remember) {
+            // What was asked for with the login before is dropped, and of
+            // another account nothing stays, also when no answer comes now.
+            ++m_session;
+            m_portBusy.clear();
+            m_portQueued.clear();
+            if (email != m_account)
+                forgetDevices();
+        }
         m_token = token;
         m_account = email;
         // m_retriedLogin stays set until a refresh succeeds: a token that is
@@ -672,13 +681,17 @@ void AcInfinity::signOutHere(const QString &message) {
     m_account.clear();
     m_keyringKept = false;
     m_retriedLogin = false;
+    m_portBusy.clear();
+    m_portQueued.clear();
+    forgetDevices();
+    setStatus(SignedOut, message);
+}
+
+void AcInfinity::forgetDevices() {
     m_devices.clear();
     m_automations.clear();
     m_portSettings.clear();
-    m_portBusy.clear();
-    m_portQueued.clear();
     publish();
-    setStatus(SignedOut, message);
 }
 
 void AcInfinity::refresh() {
@@ -698,6 +711,7 @@ void AcInfinity::refresh() {
             m_token = stored;
             const QString email = m_secrets->read(KeyEmail);
             if (!email.isEmpty() && email != m_account) {
+                forgetDevices();
                 m_account = email;
                 emit statusChanged();
             }

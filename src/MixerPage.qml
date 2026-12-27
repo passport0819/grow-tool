@@ -34,7 +34,7 @@ ScrollView {
         if (!mixer.valid)
             list.push(qsTr("These water and salt values don't give a usable mix. Check them under “Your water and salts”."))
         if (mixer.belowRo)
-            list.push(qsTr("This EC is below your RO water's. Pick a higher target EC."))
+            list.push(qsTr("This EC is not above your RO water's. Pick a higher target EC."))
         if (mixer.aboveTap)
             list.push(qsTr("This ratio can't reach that EC without more salt than needed. The recipe uses tap water only; the EC stays below the target."))
         if (mixer.gypsumUndissolved)

@@ -121,6 +121,7 @@ private:
     void filesArrived(const QList<Row> &rows, const QDateTime &asked, int code, const QByteArray &out);
     Result examine(const Row &row, const QString &path, const QDate &since, bool askAll) const;
     void store(const QList<Result> &results);
+    bool canComeBack(const QString &hash) const;
     void finish(Status status, const QString &error = {});
     void setStatus(Status status, const QString &error);
 

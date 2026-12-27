@@ -409,9 +409,10 @@ void History::writeAskedDays() {
     if (!writer())
         return;
     // Not before the lines of the days are kept, or a restart would leave a
-    // day out. What cannot be written is tried again by reload().
+    // day out; to ask for all of them again needs no line. What cannot be
+    // written is tried again by reload().
     m_askedPending = true;
-    if (m_daysPending)
+    if (m_daysPending && !m_askedDays.isEmpty())
         return;
     QStringList days;
     for (const QDate &date : m_askedDays)

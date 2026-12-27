@@ -132,10 +132,20 @@ private slots:
         QVERIFY(light.save());
         QCOMPARE(QDir(dir.path()).entryList({"l.json.damaged-*"}, QDir::Files).size(), 1);
         QVERIFY(lightFile.setPermissions(QFile::WriteOwner));
+        if (lightFile.open(QIODevice::ReadOnly))
+            QSKIP("This user reads every file");
         light.setLevel(7);
-        if (!lightFile.open(QIODevice::ReadOnly))
-            QVERIFY(!light.save() && !light.saveError().isEmpty());
+        QVERIFY(!light.save() && !light.saveError().isEmpty());
         QVERIFY(lightFile.setPermissions(QFile::ReadOwner | QFile::WriteOwner));
+    }
+
+    // A file that opens but cannot be read is not damaged, and stays.
+    void whatCannotBeReadIsNotPutAside() {
+        QTemporaryDir dir;
+        const QString path = dir.path() + "/s.json";
+        QVERIFY(QFile::link("/proc/self/mem", path));   // reading from its start fails
+        QVERIFY(!SettingsFile::spare(path).isEmpty());
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files | QDir::System), QStringList("s.json"));
     }
 
     // The notices sent cannot be read for a moment: they are not sent again.
@@ -157,6 +167,12 @@ private slots:
         QVERIFY(file.open(QIODevice::WriteOnly) && file.write("{\"warm\": ") > 0);
         file.close();
         alerts.check(warm, now += History::SpacingMs);
+        QCOMPARE(sent, 1);
+        // The same when what stands there is no time.
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("{\"warm\": \"x\"}") > 0);
+        file.close();
+        for (int i = 0; i < Alerts::ChecksOff; ++i)
+            alerts.check(warm, now += History::SpacingMs);
         QCOMPARE(sent, 1);
         // Over, says another process: counting begins anew.
         QVERIFY(file.open(QIODevice::WriteOnly) && file.write("{}") > 0);
@@ -187,6 +203,33 @@ private slots:
         QCOMPARE(store.read("acinfinity-token"), QString("222"));
     }
 
+    // Another account signs in: nothing of the first one's stays or comes late.
+    void anotherAccountBeginsEmpty() {
+        FakeServer server;
+        server.handler = [](const FakeServer::Request &r) -> QByteArray {
+            if (r.path.endsWith("appUserLogin"))
+                return r.body.contains("one") ? R"({"code":200,"data":{"appId":"111"}})" : R"({"code":200,"data":{"appId":"222"}})";
+            if (r.path.endsWith("devInfoListAll"))
+                return r.headers.value("token") == "111"
+                    ? QByteArray(R"({"code":200,"data":[{"devId":"1","devName":"first","online":1,"temperature":2400}]})") : FakeServer::Drop;
+            return R"({"code":200,"data":[]})";
+        };
+        MemoryStore store;
+        AcInfinity ac(&store, server.url());
+        ac.setPollInterval(0);
+        ac.signIn("one@example.org", "a");
+        QTRY_VERIFY(!ac.controllers().isEmpty() && !ac.busy());
+        bool mixed = false;
+        const auto look = [&] { mixed = mixed || (ac.account() == "two@example.org" && !ac.controllers().isEmpty()); };
+        connect(&ac, &AcInfinity::statusChanged, this, look);
+        connect(&ac, &AcInfinity::controllersChanged, this, look);
+        ac.signIn("two@example.org", "b");
+        ac.refresh();   // still with the first one's login
+        QTRY_VERIFY(ac.account() == "two@example.org" && !ac.busy());
+        QCOMPARE(ac.status(), AcInfinity::Failed);
+        QVERIFY(ac.controllers().isEmpty() && !mixed);
+    }
+
     // A table that could only be written in part is not left lying there.
     void aFailedExportLeavesNothing() {
         QTemporaryDir dir;
@@ -215,7 +258,8 @@ private slots:
         QVERIFY(file.open(QIODevice::WriteOnly));
         for (int ago = 50; ago > 45; --ago)
             file.write(QJsonDocument(QJsonObject{{"day", today.addDays(-ago).toString(Qt::ISODate)}, {"hours", 24}, {"airHours", 24}, {"stage", 1},
-                {"levelHours", QJsonObject{{"1", QJsonArray{1, 2}}}},   // cut off: not to be taken for darkness
+                // Cut off, or with holes: not to be taken for darkness.
+                {"levelHours", QJsonObject{{"1", ago % 2 ? QJsonArray{1, 2} : QJsonArray{1, 2, 3, 4, 5, 6, 7, 8, 9, QJsonValue(), 11}}}},
                 {"all", QJsonObject{{"soil:7", QJsonArray{30, 35, 40, 200}}}}}).toJson(QJsonDocument::Compact) + '\n');
         file.close();
         const History history(dir.path());
@@ -226,7 +270,8 @@ private slots:
         QCOMPARE(history.dayKeys(double(Days::startOf(today.addDays(-40)))), QStringList());
         QCOMPARE(history.firstDay(), double(Days::startOf(today.addDays(-50))));
         QCOMPARE(history.daySeries("soil:7").size(), 5);
-        QVERIFY(history.daysSince(0).first().levelHours.isEmpty());
+        for (const Days::Day &day : history.daysSince(0))
+            QVERIFY(day.levelHours.isEmpty());
     }
 
     // Which days the cloud was asked for could not be written: tried again.
@@ -243,6 +288,30 @@ private slots:
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         QVERIFY(file.readAll().contains(day.toString(Qt::ISODate).toUtf8()));
+    }
+
+    // Another account or first day: the days are asked for anew, also when the
+    // lines of the days cannot be written just now.
+    void theDaysAskedForAreForgottenAtOnce() {
+        QTemporaryDir dir;
+        const QDate day = QDate::currentDate().addDays(-60);
+        History history(dir.path());
+        history.setDayAsked(day);
+        QVERIFY(QDir().mkpath(dir.path() + "/days.jsonl/full"));
+        QList<History::Sample> samples;
+        for (int i = 0; i < 24 * 12; ++i) {
+            History::Sample s;
+            s.time = Days::startOf(day) + i * History::SpacingMs;
+            s.temperature = 24;
+            s.humidity = 55;
+            samples << s;
+        }
+        history.importDay(day, samples);
+        QVERIFY(!history.error().isEmpty());
+        history.forgetAskedDays();
+        QFile file(dir.path() + "/days-asked.json");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(!file.readAll().contains(day.toString(Qt::ISODate).toUtf8()));
     }
 
     // What the day before the change is taken from sets the stage as well.

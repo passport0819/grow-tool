@@ -568,6 +568,37 @@ private slots:
         QTRY_VERIFY(!tent.driver->on() && !tent.driver->waiting() && tent.cloud.on("my light") && !tent.cloud.on("Grow Tool light"));
     }
 
+    // Asked for while the way back is still under way: also then only what was
+    // shown goes off, whether the way back ends well or halfway.
+    void aTakeOverDuringTheWayBackKeepsToWhatWasShown() {
+        for (const bool halfway : {false, true}) {
+            Tent tent;
+            QVERIFY(tent.ready() && tent.take() && tent.driver->on());
+            QTRY_VERIFY(!tent.driver->checking());
+            tent.cloud.writes.clear();
+            bool pressed = false;
+            const auto another = [&tent] { tent.cloud.change("old", "isOn", 1); };
+            tent.cloud.onWrite = [&](const QString &, QJsonArray &) {
+                if (!std::exchange(pressed, true)) {
+                    tent.driver->takeOver();
+                    if (halfway)
+                        another();
+                }
+                return QByteArray();
+            };
+            tent.driver->setNotice([&](const QString &title, const QString &, bool, const QString &) {
+                if (title == "The plan is off" && !halfway)
+                    another();
+                return true;
+            });
+            tent.driver->giveBack();
+            QTRY_VERIFY(pressed && !tent.driver->waiting() && !tent.ac->busy());
+            QVERIFY2(!tent.cloud.writes.contains("off old"), qPrintable(tent.cloud.writes.join(", ")));
+            QVERIFY(!tent.driver->on() && tent.cloud.on("old"));
+            QVERIFY2(tent.driver->error().contains("old"), qPrintable(tent.driver->error()));
+        }
+    }
+
     void aTakeOverThatFailsGoesBackByItself() {
         Tent tent;
         QVERIFY(tent.ready());

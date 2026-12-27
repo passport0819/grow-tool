@@ -201,9 +201,12 @@ std::optional<QMap<QString, qint64>> Alerts::readSent() const {
     if (!document.isObject())
         return std::nullopt;
     const QJsonObject o = document.object();
-    for (auto it = o.begin(); it != o.end(); ++it)
+    for (auto it = o.begin(); it != o.end(); ++it) {
+        if (!it.value().isDouble())
+            return std::nullopt;
         if (it.value().toDouble() > 0)
             sent.insert(it.key(), qint64(it.value().toDouble()));
+    }
     return sent;
 }
 

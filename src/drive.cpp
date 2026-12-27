@@ -930,7 +930,8 @@ void Driver::finish(const QString &error, const QStringList &inTheWay, const QSt
         if (mode == Back) {
             set("on", m_on, false);
             set("checked", m_checked, true);
-            set("asked", m_asked, QJsonObject());
+            if (m_request.isEmpty())   // else it is what a new request was shown
+                set("asked", m_asked, QJsonObject());
             set("before", m_before, QStringList());
             set("beforeIds", m_beforeIds, QJsonObject());
             set("values", m_values, QJsonObject());
@@ -976,7 +977,8 @@ void Driver::finish(const QString &error, const QStringList &inTheWay, const QSt
         // itself, and the rest of the way is tried until it is done.
         set("undo", m_undo, true);
         set("on", m_on, false);
-        set("asked", m_asked, QJsonObject{{"back", true}});
+        if (m_request.isEmpty())   // else it is what a new request was shown
+            set("asked", m_asked, QJsonObject{{"back", true}});
         m_again.start();
     } else if (m_undo) {
         m_again.start();   // ports may be without a rule: soon

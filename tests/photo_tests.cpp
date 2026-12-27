@@ -1,6 +1,7 @@
 // The photos of the plants: fetched through a stand-in for phone-companion,
 // sorted, kept, and shown by day.
 
+#include <atomic>
 #include <QImage>
 #include <QImageReader>
 #include <QBuffer>
@@ -282,6 +283,32 @@ private slots:
         LOOK(photos);
         QCOMPARE(photos.unsure().size(), 1);
         QCOMPARE(QDir(phone.photos()).entryList({"*.jpg"}, QDir::Files).size(), 2);
+        // Nor does a copy stay when the look is given up halfway.
+        phone.serial = "PHONE3";
+        phone.write();
+        Photos again(phone.photos(), phone.command());
+        again.setSince(Since);
+        // Another window's word that is met on the way is shown as well.
+        Photos other(phone.photos(), phone.command());
+        const int before = again.revision();
+        int told = before;
+        connect(&again, &Photos::changed, this, [&] { told = again.revision(); });
+        bool once = false;
+        std::atomic_bool judged = false;
+        again.setJudge([&](const QImage &) {
+            if (!judged.exchange(true))
+                QMetaObject::invokeMethod(&again, [&] {
+                    once = true;
+                    other.decide(other.unsure().at(0).toMap().value("id").toString(), true);
+                    again.setSince({});
+                }, Qt::BlockingQueuedConnection);
+            return 0.5;
+        }, 0.2, 0.8);
+        again.look();
+        QTRY_VERIFY(once && again.status() != Photos::Looking);
+        QVERIFY(again.revision() != before);
+        QCOMPARE(told, again.revision());
+        QCOMPARE(QDir(phone.photos()).entryList({"*.jpg"}, QDir::Files).size(), 2);
     }
 
     // The first day of the grow is put right while photos are being fetched.
@@ -309,7 +336,7 @@ private slots:
         none.setJudge(byColour, 0.2, 0.8);
         none.setSince(QDate(2025, 11, 1));
         once = false;
-        connect(&none, &Photos::statusChanged, this, [&] {
+        const auto fetching = connect(&none, &Photos::statusChanged, this, [&] {
             if (none.waiting() > 0 && !std::exchange(once, true))
                 QTimer::singleShot(0, this, [&] { none.setSince({}); });
         });
@@ -317,6 +344,7 @@ private slots:
         QTRY_VERIFY(once && none.status() != Photos::Looking);
         QTest::qWait(100);
         QCOMPARE(none.status(), Photos::Idle);
+        QVERIFY(none.plants().isEmpty() && none.unsure().isEmpty());
         QCOMPARE(QDir(other.photos()).entryList({"*.jpg"}, QDir::Files), QStringList());
         QCOMPARE(QDir(other.cache()).entryList(QDir::Files), QStringList());
         // The same while the list is asked for: not one is fetched.
@@ -327,16 +355,19 @@ private slots:
         QTRY_VERIFY(none.status() != Photos::Looking);
         QCOMPARE(other.asks("thumbs"), fetched);
         // And while they are judged: no copy stays.
+        disconnect(fetching);
         once = false;
+        std::atomic_bool judged = false;
         none.setJudge([&](const QImage &image) {
-            if (!std::exchange(once, true))
-                QMetaObject::invokeMethod(&none, [&none] { none.setSince({}); }, Qt::QueuedConnection);
+            if (!judged.exchange(true))
+                QMetaObject::invokeMethod(&none, [&] { once = true; none.setSince({}); }, Qt::QueuedConnection);
             return byColour(image);
         }, 0.2, 0.8);
         none.setSince(QDate(2025, 11, 1));
         none.look();
         QTRY_VERIFY(once && none.status() != Photos::Looking);
         QTest::qWait(100);
+        QVERIFY(none.plants().isEmpty() && none.unsure().isEmpty());
         QCOMPARE(QDir(other.photos()).entryList({"*.jpg"}, QDir::Files), QStringList());
         // The first day again: now they come.
         none.setSince(QDate(2025, 11, 1));

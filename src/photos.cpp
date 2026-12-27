@@ -369,9 +369,15 @@ void Photos::store(const QList<Result> &results) {
     if (m_anew) {
         // Judged by a first day that does not count any more. The copies go,
         // but for those of pictures that are here already.
-        if (load())
+        const int before = m_revision;
+        const bool known = load();
+        if (before != m_revision)   // another window's word
+            emit changed();
+        if (known)
             for (const Result &r : results)
-                if (std::none_of(m_photos.cbegin(), m_photos.cend(), [&](const Photo &p) { return p.hash == r.photo.hash; }))
+                if (!canComeBack(r.photo.hash) && std::none_of(m_photos.cbegin(), m_photos.cend(), [&](const Photo &p) {
+                        return p.hash == r.photo.hash && (p.state == Plant || p.state == Unsure);
+                    }))
                     removeCopies(r.photo.hash);
         finish(Idle);
         return;
@@ -409,16 +415,19 @@ void Photos::store(const QList<Result> &results) {
         finish(Failed, written ? error : tr("The list of the photos cannot be written."));
         return;
     }
-    for (const QString &hash : std::as_const(refused)) {
-        const bool canComeBack = std::any_of(m_undo.cbegin(), m_undo.cend(), [&](const QList<Photo> &step) {
-            return std::any_of(step.cbegin(), step.cend(), [&](const Photo &p) { return p.hash == hash; });
-        });
-        if (!canComeBack)
+    for (const QString &hash : std::as_const(refused))
+        if (!canComeBack(hash))
             removeCopies(hash);
-    }
     m_queue.remove(0, std::min<qsizetype>(Together, m_queue.size()));
     emit statusChanged();
     fetchNext();
+}
+
+// Whether undoing would need the copies of a picture.
+bool Photos::canComeBack(const QString &hash) const {
+    return std::any_of(m_undo.cbegin(), m_undo.cend(), [&](const QList<Photo> &step) {
+        return std::any_of(step.cbegin(), step.cend(), [&](const Photo &p) { return p.hash == hash; });
+    });
 }
 
 void Photos::finish(Status status, const QString &error) {

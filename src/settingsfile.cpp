@@ -64,6 +64,8 @@ QString SettingsFile::spare(const QString &path) {
     if (!file.open(QIODevice::ReadOnly))
         return file.errorString();
     const QByteArray bytes = file.readAll();
+    if (file.error() != QFileDevice::NoError)
+        return file.errorString();   // not read, which is not damaged
     file.close();
     if (bytes.trimmed().isEmpty() || QJsonDocument::fromJson(bytes).isObject())
         return {};

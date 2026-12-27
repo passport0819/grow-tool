@@ -130,7 +130,7 @@ function mix(p) {
   if (p.ratio <= tapRatio) kE = (tapCa / p.ratio - tapMg) / mgE;   // epsom per unit tap fraction
   else kG = (p.ratio * tapMg - tapCa) / GYPSUM_CA;                   // gypsum per unit tap fraction
   const slope = p.tEc - p.rEc + p.eEc * kE + GYPSUM_EC * kG;
-  const f = slope > 0 ? (p.ec - p.rEc) / slope : NaN;
+  const f = slope > 0 ? (p.ec - p.rEc) / slope : Number.NaN;
   return { f, e: kE * f, g: kG * f, tapCa, tapMg, mgE, tapRatio };
 }
 
@@ -140,8 +140,9 @@ function render() {
   const chip = ok => ok ? '<span class="chip">im Richtbereich</span>' : "";
   $("ecOut").innerHTML = chip(p.ec >= 200 && p.ec <= 400) + de(p.ec, 0) + " µS/cm";
   $("ratioOut").innerHTML = chip(p.ratio >= 2 && p.ratio <= 3.5) + de(p.ratio, 1) + " : 1";
-  const bad = ids.some(k => !(p[k] >= 0)) || !(p.ratio > 0) || !(p.vol > 0) || !(p.tCa + p.tMg > 0);
-  const m = bad ? { f: NaN, tapRatio: NaN } : mix(p);
+  p.stock = p.stock > 0 ? p.stock : 0; // optional
+  const bad = ids.some(k => !(p[k] >= 0 && Number.isFinite(p[k]))) || !(p.ratio > 0) || !(p.vol > 0) || !(p.tCa + p.tMg > 0);
+  const m = bad ? { f: Number.NaN, tapRatio: Number.NaN } : mix(p);
   if (bad || ![m.f, m.e, m.g].every(Number.isFinite)) {
     $("tapMark").textContent = "";
     $("items").innerHTML = "";
