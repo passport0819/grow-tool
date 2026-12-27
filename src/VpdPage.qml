@@ -16,7 +16,9 @@ ScrollView {
     property bool sourcesShown: true
     // Air values come from the controller; the sliders only show them.
     readonly property bool live: climate.followController && acinfinity.status === 2
-                                 && acinfinity.controllers.some(c => c.online && isFinite(c.temperature) && isFinite(c.humidity))
+                                 && gives(acinfinity.controllers[acinfinity.tentIndex])
+    // The tent's controller, the one the values are taken from.
+    function gives(c) { return c !== undefined && c.online && isFinite(c.temperature) && isFinite(c.humidity) }
 
     readonly property string title: qsTr("VPD")
     readonly property var stageNames: [qsTr("Cuttings"), qsTr("Vegetative"), qsTr("Flowering")]

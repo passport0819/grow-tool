@@ -572,10 +572,15 @@ private slots:
         const auto answer = w.cloud.server.handler;
         w.cloud.server.handler = [&](const FakeServer::Request &r) -> QByteArray {
             return r.path != "/api/user/devInfoListAll" ? answer(r)
-                : R"({"code":200,"data":[{"devId":"77","devName":"Tent","devType":11,"online":1,"temperature":2510}]})";
+                : R"({"code":200,"data":[{"devId":"77","devName":"Tent","devType":11,"online":1,"temperature":2510},
+                                        {"devId":"78","devName":"Other","devType":11,"online":1,"temperature":1800,"humidity":7000}]})";
         };
+        const double air = w.climate->airTemperature(), humidity = w.climate->humidity();
         w.ac->refresh();
-        QTRY_VERIFY(!w.item("phoneVpd")->property("live").toBool());
+        QTRY_COMPARE(w.ac->controllers().size(), 2);
+        QTRY_VERIFY(!w.item("phoneVpd")->property("live").toBool());   // the other one's humidity does not count
+        QCOMPARE(w.climate->airTemperature(), air);
+        QCOMPARE(w.climate->humidity(), humidity);
         // The connection may go before the climate, as when the program ends.
         w.engine.reset();
         w.history.reset();
