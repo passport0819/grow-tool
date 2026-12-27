@@ -482,6 +482,11 @@ private slots:
         QFETCH(bool, connected);
         PhoneWindow w(connected, width, language.toUtf8().constData());
         QVERIFY2(w.window, qPrintable(w.problems.join('\n')));
+        // Rounded, the values of the recipe are longer.
+        w.mixer->set_targetEc(350);
+        w.mixer->set_ratio(2.5);
+        w.mixer->set_volume(7.3);
+        w.mixer->setRoundAmounts(true);
         for (int page = 0; page < 5; ++page) {
             w.show(page);
             const QString cut = cutOff(w.window->contentItem(), width);
@@ -557,6 +562,27 @@ private slots:
         QVERIFY2(w.problems.isEmpty(), qPrintable(w.problems.join('\n')));
     }
 
+    // A controller without its humidity is not live: the sliders stay.
+    void halfAReadingIsNotLive() {
+        PhoneWindow w;
+        QVERIFY(w.window);
+        w.climate->setFollowController(true);
+        w.show(2);
+        QTRY_VERIFY(w.item("phoneVpd")->property("live").toBool());
+        const auto answer = w.cloud.server.handler;
+        w.cloud.server.handler = [&](const FakeServer::Request &r) -> QByteArray {
+            return r.path != "/api/user/devInfoListAll" ? answer(r)
+                : R"({"code":200,"data":[{"devId":"77","devName":"Tent","devType":11,"online":1,"temperature":2510}]})";
+        };
+        w.ac->refresh();
+        QTRY_VERIFY(!w.item("phoneVpd")->property("live").toBool());
+        // The connection may go before the climate, as when the program ends.
+        w.engine.reset();
+        w.history.reset();
+        w.ac.reset();
+        w.climate->setFollowController(false);
+    }
+
     // Scrolling with the finger on a slider or on the chart changes no value.
     void scrollingChangesNothing() {
         PhoneWindow w;
@@ -591,6 +617,7 @@ private slots:
         PhoneWindow w;
         QVERIFY(w.window);
         static const QRegularExpression shapes(QStringLiteral("[\\x{2190}-\\x{21ff}\\x{2300}-\\x{23ff}\\x{25a0}-\\x{27bf}]"));
+        w.mixer->setRoundAmounts(true);
         for (int page = 0; page < 5; ++page) {
             w.show(page);
             const QStringList all = seenTexts(w.window->contentItem());
@@ -731,6 +758,11 @@ private slots:
         QCOMPARE(read("phone/files/settings/calmag/vpd.json"), QByteArray(R"({"leafOffset": -2})"));
         QCOMPARE(read("phone/files/calmag/history.jsonl"), QByteArray("{}\n"));
         QCOMPARE(read("app"), QByteArray("closed"));
+        // JSON, but not what the app can read: the phone's values stay.
+        const QByteArray values = read("phone/files/settings/calmag/settings.json");
+        write("conf/calmag/settings.json", "[]");
+        QVERIFY(run({"--water"}) != 0);
+        QCOMPARE(read("phone/files/settings/calmag/settings.json"), values);
         QVERIFY(QFile::remove(root.filePath("conf/calmag/settings.json")));
         QVERIFY(run({"--water"}) != 0);
     }

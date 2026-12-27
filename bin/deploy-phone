@@ -75,8 +75,8 @@ if [ $settings = yes ]; then
         [ ! -f "$DATA/$f" ] || cp "$DATA/$f" "$tmp/data/$f"
     done
     for f in "$tmp"/settings/*.json; do
-        [ ! -f "$f" ] || python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$f" 2>/dev/null ||
-            fail "$(basename "$f") of this computer is not valid JSON"
+        [ ! -f "$f" ] || python3 -c 'import json,sys; sys.exit(not isinstance(json.load(open(sys.argv[1])), dict))' "$f" 2>/dev/null ||
+            fail "$(basename "$f") of this computer does not hold settings"
     done
 fi
 

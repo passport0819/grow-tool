@@ -81,7 +81,7 @@ inline void followAir(Climate &climate, AcInfinity &ac) {
         }
     };
     QObject::connect(&ac, &AcInfinity::controllersChanged, &climate, follow);
-    QObject::connect(&climate, &Climate::followControllerChanged, &climate, follow);
+    QObject::connect(&climate, &Climate::followControllerChanged, &ac, follow);   // not once that is gone
 }
 
 // Each controller port's latest run in the history: the highest speed it ran

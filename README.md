@@ -235,7 +235,7 @@ CALMAG_LOOK_PHONE=1 bin/look pics 412 830    # pictures of its pages
 ```
 
 The sign-in to AC Infinity is typed on the phone and kept there, encrypted with
-a key from the Android Keystore. With `--settings` a build whose files adb can
+a key from the Android Keystore. With `--settings` or `--water` a build whose files adb can
 reach is on the phone for a moment; the closed one replaces it.
 
 The app is signed with the debug key that the Android tools made on your

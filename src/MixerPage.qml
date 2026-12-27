@@ -49,7 +49,8 @@ ScrollView {
     readonly property real shownRatio: mixer.rounded ? mixer.mixRatio : mixer.ratio
     function change(wish, shown, digits) {
         const from = win.fmt(wish, digits), to = win.fmt(shown, digits)
-        return from === to ? to : from + " → " + to
+        // On a phone there is no room for both; the note below tells the rest.
+        return from === to || page.touch ? to : from + " → " + to
     }
 
     // What rounding changed, against the exact recipe.
