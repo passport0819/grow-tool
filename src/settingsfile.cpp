@@ -1,5 +1,6 @@
 #include "settingsfile.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -72,9 +73,16 @@ bool SettingsFile::save(const std::function<QJsonObject()> &values, int waitMs) 
         m_timer.start();
         return false;
     }
+    // One that is there but cannot be read would lose all it holds.
+    if (QFile there(m_path); there.exists() && !there.open(QIODevice::ReadOnly)) {
+        m_error = tr("Could not save settings to %1: %2").arg(m_path, there.errorString());
+        return false;
+    }
     QJsonObject object = read();
     if (!object.isEmpty())
         emit changedOutside(object);
+    else if (!m_seen.trimmed().isEmpty() && !QJsonDocument::fromJson(m_seen).isObject())   // damaged: put aside
+        QFile::copy(m_path, m_path + ".damaged-" + QString::number(QDateTime::currentMSecsSinceEpoch()));
     // Keys this version does not know stay in the file.
     const QJsonObject own = values();
     for (auto it = own.begin(); it != own.end(); ++it)

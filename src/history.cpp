@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QSet>
 #include <cmath>
 
 #include "light.h"
@@ -184,7 +185,10 @@ bool History::updateDays(qint64 now) {
         changed = true;
     }
     m_daysDone = today;
+    const bool waited = m_daysPending;
     m_daysPending = changed && !writeDays();
+    if (waited && !m_daysPending)
+        writeAskedDays();
     if (m_daysPending)
         setSaveError(true);
     return !m_daysPending;
@@ -392,7 +396,9 @@ QList<QDate> History::missingDays(const QDate &start, qint64 now) const {
 
 void History::setDayAsked(const QDate &date) {
     m_askedDays.insert(date);
-    writeAskedDays();
+    // Not before its line is kept, or a restart would leave the day out.
+    if (!m_daysPending)
+        writeAskedDays();
 }
 
 void History::forgetAskedDays() {
@@ -568,6 +574,23 @@ bool History::setAsideFuture(qint64 now) {
     m_samples.erase(future, m_samples.end());
     m_rewritePending = true;
     return true;
+}
+
+QStringList History::dayKeys() const {
+    QSet<QString> keys;
+    for (auto day = m_days.cbegin(); day != m_days.lowerBound(QDate::currentDate()); ++day)
+        for (auto it = day->all.spans.cbegin(); it != day->all.spans.cend(); ++it)
+            keys.insert(it.key());
+    QStringList out(keys.cbegin(), keys.cend());
+    out.sort();
+    return out;
+}
+
+double History::firstDay() const {
+    for (auto day = m_days.cbegin(); day != m_days.lowerBound(QDate::currentDate()); ++day)
+        if (!day->all.spans.isEmpty())
+            return double(Days::startOf(day->date));
+    return 0;
 }
 
 QVariantList History::soilChannels() const {

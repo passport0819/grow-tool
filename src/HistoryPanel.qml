@@ -56,6 +56,7 @@ ColumnLayout {
             series: {
                 history.count
                 history.dayCount
+                root.source.slot   // up to now, also when nothing new comes in
                 light.levelPercents   // the light line follows the level table
                 return modelData.keys.map((choice, i) => ({
                     key: choice.key, name: choice.name, color: choice.color, dash: i % 4,

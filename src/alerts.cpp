@@ -189,12 +189,18 @@ void Alerts::remind(const QList<Reminder> &reminders, qint64 now) {
         writeState();
 }
 
-QMap<QString, qint64> Alerts::readSent() const {
+// Nothing when the file is there but cannot be read or is damaged.
+std::optional<QMap<QString, qint64>> Alerts::readSent() const {
     QMap<QString, qint64> sent;
     QFile file(m_statePath);
-    if (!file.open(QIODevice::ReadOnly))
+    if (!file.exists())
         return sent;
-    const QJsonObject o = QJsonDocument::fromJson(file.readAll()).object();
+    if (!file.open(QIODevice::ReadOnly))
+        return std::nullopt;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+    if (!document.isObject())
+        return std::nullopt;
+    const QJsonObject o = document.object();
     for (auto it = o.begin(); it != o.end(); ++it)
         if (it.value().toDouble() > 0)
             sent.insert(it.key(), qint64(it.value().toDouble()));
@@ -202,14 +208,21 @@ QMap<QString, qint64> Alerts::readSent() const {
 }
 
 void Alerts::syncSent() {
-    const QMap<QString, qint64> disk = readSent();
+    const std::optional<QMap<QString, qint64>> read = readSent();
+    if (!read)
+        return;   // says nothing about what was sent
+    const QMap<QString, qint64> disk = *read;
     // Only what someone else changed: a file that could not be written here
     // must not make this process forget what it has sent.
     if (disk == m_onDisk)
         return;
     m_onDisk = disk;
-    for (State &state : m_state)
-        state.sent = 0;
+    for (auto it = m_state.begin(); it != m_state.end(); ++it) {
+        // Over, says the other one: what comes now begins anew.
+        if (it->sent > 0 && !disk.contains(it.key()))
+            it->checks = 0;
+        it->sent = 0;
+    }
     for (auto it = disk.cbegin(); it != disk.cend(); ++it)
         m_state[it.key()].sent = it.value();
     m_state.removeIf([](const auto &entry) { return entry.value().sent == 0 && entry.value().checks == 0; });

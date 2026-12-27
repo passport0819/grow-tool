@@ -331,7 +331,7 @@ ScrollView {
                             Material.background: theme.accent
                             Material.foreground: theme.accentForeground
                             text: qsTr("Use this day")
-                            onClicked: climate.bloomStart = guess.date
+                            onClicked: { climate.bloomStart = guess.date; climate.stage = 2 }
                         }
                     }
                     Button {

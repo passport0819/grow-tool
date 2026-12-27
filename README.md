@@ -147,7 +147,8 @@ Live readings from the grow room:
   licence); without it every photo is asked about.
 - **The plan sets the controller**, once that is switched on in the page (tried
   with a Controller 69 Pro only). It keeps two automation groups of its own,
-  "Grow Tool light" (ports 1 and 2) and "Grow Tool climate" (port 3), and
+  "Grow Tool light" (ports 1 and 2) and "Grow Tool climate" (port 3), takes
+  every group whose name begins with "Grow Tool " for its own, and
   changes them on the day a value of the plan changes, with a notice. **The ports
   are fixed:** switch this on only when your lamps are on ports 1 and 2 and the
   exhaust fan is on port 3. Anything else there, a heater say, would be switched

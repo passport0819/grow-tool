@@ -16,6 +16,7 @@
 #include <fcntl.h>
 #include <sys/file.h>
 #include <unistd.h>
+#include <utility>
 
 #include "platform.h"
 
@@ -141,6 +142,7 @@ void Photos::setSince(const QDate &day) {
         return;
     m_since = day;
     m_queue.clear();   // of a look that is under way; the next one goes by the new day
+    m_anew = m_status == Looking;
     ++m_revision;
     emit changed();
     if (m_timer.isActive())
@@ -265,7 +267,8 @@ void Photos::listArrived(int code, const QByteArray &out) {
 
 void Photos::fetchNext() {
     if (m_queue.isEmpty()) {
-        m_ask.clear();
+        if (!m_anew)
+            m_ask.clear();
         finish(Idle, m_truncated ? tr("Only the newest %1 photos on the phone were looked at.").arg(MostListed) : m_error);
         return;
     }
@@ -290,6 +293,12 @@ void Photos::filesArrived(const QList<Row> &rows, const QDateTime &asked, int co
     for (const Row &row : rows)
         if (const QString path = answer.object().value(QString::number(row.id)).toString(); !path.isEmpty())
             files.append({row, path});
+    if (m_anew) {   // asked for by a first day that does not count any more
+        for (const auto &[row, path] : std::as_const(files))
+            dropPreview(path, asked);
+        finish(Idle);
+        return;
+    }
     m_pool.start([this, files, asked, since = m_since, ask = m_ask] {
         QList<Result> results;
         for (const auto &[row, path] : files) {
@@ -401,6 +410,8 @@ void Photos::finish(Status status, const QString &error) {
     m_queue.clear();
     m_lookLock.reset();
     setStatus(status, error);
+    if (std::exchange(m_anew, false))
+        look();
 }
 
 void Photos::setStatus(Status status, const QString &error) {

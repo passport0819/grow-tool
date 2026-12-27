@@ -6,7 +6,12 @@
 #include <QJsonArray>
 #include <QProcess>
 #include <QScopeGuard>
+#include <QTimeZone>
+#include <csignal>
+#include <sys/resource.h>
 
+#include "alerts.h"
+#include "exporter.h"
 #include "fakeserver.h"
 #include "photos.h"
 #include "platform.h"
@@ -68,9 +73,175 @@ void show(PlanWindow &w, int mode, const QString &id = {}) {
 class ReviewTests : public QObject {
     Q_OBJECT
 
-private slots:
+public:
+    // As a private slot it would never be called.
     static void initMain() { qputenv("TZ", "Europe/Paris"); }
-    void initTestCase() { QLocale::setDefault(QLocale(QLocale::English)); }
+
+private slots:
+    void initTestCase() {
+        QLocale::setDefault(QLocale(QLocale::English));
+        QCOMPARE(QTimeZone::systemTimeZoneId(), QByteArray("Europe/Paris"));
+    }
+
+    // ---- What cubic found in the pull request for 0.16.0 (27.12.2026) ----
+
+    // A file that is there but cannot be read is not written over.
+    void settingsThatCannotBeReadAreKept() {
+        QTemporaryDir dir;
+        const QString path = dir.path() + "/s.json";
+        const QByteArray old = R"({"targetEc":310,"unknown":"stays"})";
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(old) == old.size());
+        file.close();
+        QVERIFY(file.setPermissions(QFile::WriteOwner));
+        if (file.open(QIODevice::ReadOnly))
+            QSKIP("This user reads every file");
+        {
+            Mixer mixer(path);
+            mixer.set_ratio(5);
+            QVERIFY(!mixer.save());
+            QVERIFY(!mixer.saveError().isEmpty());
+        }
+        QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), old);
+    }
+    // A damaged one is written anew, but what it held can still be looked at.
+    void damagedSettingsArePutAside() {
+        QTemporaryDir dir;
+        const QString path = dir.path() + "/s.json";
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("{\"targetEc\": 310, ") > 0);
+        file.close();
+        Mixer mixer(path);
+        mixer.set_ratio(5);
+        QVERIFY(mixer.save());
+        const QStringList aside = QDir(dir.path()).entryList({"s.json.damaged-*"}, QDir::Files);
+        QCOMPARE(aside.size(), 1);
+        QFile kept(dir.path() + '/' + aside[0]);
+        QVERIFY(kept.open(QIODevice::ReadOnly));
+        QCOMPARE(kept.readAll(), QByteArray("{\"targetEc\": 310, "));
+        QCOMPARE(Mixer(path).ratio(), 5.0);
+    }
+
+    // The notices sent cannot be read for a moment: they are not sent again.
+    void noticesAreNotRepeatedWhenTheirListIsDamaged() {
+        QTemporaryDir dir;
+        const QString state = dir.path() + "/sent.json";
+        Alerts alerts(dir.path() + "/a.json", state);
+        int sent = 0;
+        alerts.setSender([&](const QString &, const QString &, bool, const QString &) { return ++sent > 0; });
+        qint64 now = QDateTime::currentMSecsSinceEpoch();
+        Alerts::Reading warm;
+        warm.expected = true;
+        warm.temperature = 31;
+        warm.humidity = 50;
+        for (int i = 0; i < Alerts::ChecksOff; ++i)
+            alerts.check(warm, now += History::SpacingMs);
+        QCOMPARE(sent, 1);
+        QFile file(state);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("{\"warm\": ") > 0);
+        file.close();
+        alerts.check(warm, now += History::SpacingMs);
+        QCOMPARE(sent, 1);
+        // Over, says another process: counting begins anew.
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("{}") > 0);
+        file.close();
+        alerts.check(warm, now += History::SpacingMs);
+        QCOMPARE(sent, 1);
+    }
+
+    // Signed in twice in a row: the first answer does not count any more.
+    void onlyTheLastSignInCounts() {
+        FakeServer server;
+        server.handler = [](const FakeServer::Request &r) -> QByteArray {
+            if (r.path.endsWith("appUserLogin"))
+                return r.body.contains("one%40") || r.body.contains("one@") ? R"({"code":200,"data":{"appId":"111"}})"
+                                                                            : R"({"code":200,"data":{"appId":"222"}})";
+            return R"({"code":200,"data":[]})";
+        };
+        MemoryStore store;
+        AcInfinity ac(&store, server.url());
+        ac.setPollInterval(0);
+        QStringList accounts;
+        connect(&ac, &AcInfinity::statusChanged, this, [&] { accounts << ac.account(); });
+        ac.signIn("one@example.org", "a");
+        ac.signIn("two@example.org", "b");
+        QTRY_VERIFY(ac.status() == AcInfinity::Connected && !ac.busy());
+        QCOMPARE(ac.account(), QString("two@example.org"));
+        QVERIFY(!accounts.contains("one@example.org"));
+        QCOMPARE(store.read("acinfinity-token"), QString("222"));
+    }
+
+    // A table that could only be written in part is not left lying there.
+    void aFailedExportLeavesNothing() {
+        QTemporaryDir dir;
+        PlanWindow w;
+        const Exporter exporter(w.history.get(), w.climate.get(), w.light.get());
+        const QString out = dir.path() + "/out";
+        rlimit before{};
+        QCOMPARE(getrlimit(RLIMIT_FSIZE, &before), 0);
+        const auto old = signal(SIGXFSZ, SIG_IGN);
+        rlimit small = before;
+        small.rlim_cur = 20000;
+        QCOMPARE(setrlimit(RLIMIT_FSIZE, &small), 0);
+        const QVariantMap saved = exporter.save(out);
+        setrlimit(RLIMIT_FSIZE, &before);
+        signal(SIGXFSZ, old);
+        QVERIFY(!saved.value("ok").toBool() && !saved.value("error").toString().isEmpty());
+        QCOMPARE(QDir(out).entryList(QDir::Files), QStringList());
+    }
+
+    // A pot that is gone for longer than the readings are kept: its day lines
+    // stay, and the whole grow still offers and shows them.
+    void theWholeGrowKnowsWhatIsGone() {
+        QTemporaryDir dir;
+        const QDate today = QDate::currentDate();
+        QFile file(dir.path() + "/days.jsonl");
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        for (int ago = 50; ago > 45; --ago)
+            file.write(QJsonDocument(QJsonObject{{"day", today.addDays(-ago).toString(Qt::ISODate)}, {"hours", 24}, {"airHours", 24}, {"stage", 1},
+                {"levelHours", QJsonObject{{"1", QJsonArray{1, 2}}}},   // cut off: not to be taken for darkness
+                {"all", QJsonObject{{"soil:7", QJsonArray{30, 35, 40, 200}}}}}).toJson(QJsonDocument::Compact) + '\n');
+        file.close();
+        const History history(dir.path());
+        QCOMPARE(history.dayCount(), 5);
+        QVERIFY(history.soilChannels().isEmpty());
+        QCOMPARE(history.dayKeys(), QStringList{"soil:7"});
+        QCOMPARE(history.firstDay(), double(Days::startOf(today.addDays(-50))));
+        QCOMPARE(history.daySeries("soil:7").size(), 5);
+        QVERIFY(history.daysSince(0).first().levelHours.isEmpty());
+    }
+
+    // What the day before the change is taken from sets the stage as well.
+    void theSuggestedDayMakesItFlowering() {
+        PlanWindow w;
+        w.page(4);
+        QVERIFY(w.climate->stage() != Vpd::Flower);
+        QQuickItem *guess = w.item("planGuess");
+        QVERIFY(guess);
+        // Without short days there is none; the button is pressed all the same.
+        QMetaObject::invokeMethod(w.item("planGuessTake"), "clicked");
+        QCOMPARE(w.climate->stage(), int(Vpd::Flower));
+    }
+
+    // Fresh, but without a value: said, and not drawn as an empty bar.
+    void aPotWithoutAValueSaysSo() {
+        FakeServer gateway;
+        gateway.handler = [](const FakeServer::Request &) {
+            return QByteArray(R"({"common_list":[],"ch_soil":[{"channel":"1","name":"Pot","battery":"5","humidity":"--%"}]})");
+        };
+        PlanWindow w;
+        w.eco->setHost(gateway.host());
+        QTRY_COMPARE(w.eco->status(), Ecowitt::Connected);
+        w.page(3);
+        QTRY_VERIFY(w.item("soilDry:1"));
+        QTRY_VERIFY(w.shown("soilDry:1"));
+        QCOMPARE(w.text("soilDry:1"), QString("no reading"));
+        QVERIFY(!w.shown("soilBar:1"));
+    }
+
+    // ---- The review of 0.14.0 ----
 
     // F-001, F-008: the keys belong to the photos while they cover the page.
     void thePhotosKeepTheKeysToThemselves() {

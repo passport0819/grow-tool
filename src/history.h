@@ -127,6 +127,11 @@ public:
     // The day lines, oldest first by date.
     const QMap<QDate, Days::Day> &days() const { return m_days; }
     int dayCount() const { return int(m_days.size()); }
+    // What the kept day lines hold values of ("temperature", "soil:1", …),
+    // also of what has left the readings since, and when the first of them
+    // begins (ms, 0 without any). Without today, as daySeries.
+    Q_INVOKABLE QStringList dayKeys() const;
+    Q_INVOKABLE double firstDay() const;
     // The day lines since `from` (ms, 0 for all) and today so far.
     QList<Days::Day> daysSince(qint64 from, qint64 now = 0) const;
     // One metric day by day: [[noon ms, mean, after a missing day, low, high], ...]

@@ -599,6 +599,8 @@ QVariantMap Driver::preview() const {
         why = tr("No connection to the controller right now.");
     else if (controller.value("type").toInt() != KnownType)
         why = tr("This was only tried with the Controller 69 Pro.");
+    else if (!controller.value("online").toBool())
+        why = tr("The controller is offline.");
     else if (!m_plan->growKnown() && !m_plan->flipped())
         why = tr("Enter the first day of the grow on the Setup page first.");
     QStringList off;
@@ -966,6 +968,12 @@ void Driver::finish(const QString &error, const QStringList &inTheWay, const QSt
         if (mode == Keep)
             notice(tr("The plan could not set the controller"), error, true);
         QTimer::singleShot(0, this, &Driver::tick);
+    } else if (run && mode == Back && run->writes > 0 && !m_undo) {
+        // Asked for, and cut off halfway: the plan is not to come back by
+        // itself, and the rest of the way is tried until it is done.
+        set("undo", m_undo, true);
+        set("on", m_on, false);
+        m_again.start();
     } else if (m_undo) {
         m_again.start();   // ports may be without a rule: soon
     } else if (newBlock) {

@@ -606,6 +606,11 @@ void AcInfinity::signIn(const QString &email, const QString &password) {
         return;
     }
     m_retriedLogin = false;
+    // What is still under way belongs to the login before this one, also an
+    // earlier try: its answer is dropped.
+    ++m_session;
+    m_portBusy.clear();
+    m_portQueued.clear();
     login(e, password, true);
 }
 

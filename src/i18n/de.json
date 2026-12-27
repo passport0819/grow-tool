@@ -117,7 +117,7 @@
  "Controller offline": "Controller offline",
  "Temperature": "Temperatur",
  "Leaf VPD": "Blatt-VPD",
- "Leaf VPD with your leaf offset of %1 °C from the VPD page; the controller shows %2.": "Blatt-VPD mit deinem Blattabstand von %1 °C aus dem VPD-Reiter; der Controller zeigt %2.",
+ "Leaf VPD with your leaf offset of %1 °C from the VPD page; the controller shows %2.": "Blatt-VPD mit deiner Blatttemperatur von %1 °C gegenüber der Luft (VPD-Reiter); der Controller zeigt %2.",
  "DEVICES": "GERÄTE",
  "Port %1": "Anschluss %1",
  "not connected": "nicht verbunden",

@@ -284,6 +284,43 @@ private slots:
         QCOMPARE(QDir(phone.photos()).entryList({"*.jpg"}, QDir::Files).size(), 2);
     }
 
+    // The first day of the grow is put right while photos are being fetched.
+    void anotherFirstDayBeginsTheLookAnew() {
+        Phone phone;
+        for (int i = 1; i <= 30; ++i)
+            phone.add(i, QString("2025-11-%1T12:00:00").arg(i, 2, 10, QChar('0')), jpegOf(QColor(i, 230, i * 8), {}));
+        Photos photos(phone.photos(), phone.command());
+        photos.setJudge(byColour, 0.2, 0.8);
+        photos.setSince(QDate(2025, 11, 1));
+        bool once = false;
+        connect(&photos, &Photos::statusChanged, this, [&] {
+            if (photos.waiting() > 0 && !std::exchange(once, true))
+                QTimer::singleShot(0, this, [&] { photos.setSince(QDate(2025, 11, 11)); });
+        });
+        photos.look();
+        QTRY_VERIFY(once);
+        QTRY_COMPARE_WITH_TIMEOUT(photos.plants().size(), 20, 15000);
+        QTRY_COMPARE(photos.status(), Photos::Idle);
+        // Without a first day none are fetched, nor is what was under way kept.
+        Phone other;
+        for (int i = 1; i <= 3; ++i)
+            other.add(i, "2025-11-12T12:00:00", jpegOf(QColor(i, 230, i * 8), {}));
+        Photos none(other.photos(), other.command());
+        none.setJudge(byColour, 0.2, 0.8);
+        none.setSince(QDate(2025, 11, 1));
+        once = false;
+        connect(&none, &Photos::statusChanged, this, [&] {
+            if (none.waiting() > 0 && !std::exchange(once, true))
+                QTimer::singleShot(0, this, [&] { none.setSince({}); });
+        });
+        none.look();
+        QTRY_VERIFY(once && none.status() != Photos::Looking);
+        QTest::qWait(100);
+        QCOMPARE(none.status(), Photos::Idle);
+        QCOMPARE(QDir(other.photos()).entryList({"*.jpg"}, QDir::Files), QStringList());
+        QCOMPARE(QDir(other.cache()).entryList(QDir::Files), QStringList());
+    }
+
     void theSortedOutCanBeAskedAbout() {
         Phone phone;
         phone.add(1, "2025-11-12T12:00:00", jpegOf(Qt::red, {}));

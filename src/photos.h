@@ -143,6 +143,7 @@ private:
     Judge m_judge;
     double m_no = 0, m_yes = 1;
     QMap<QString, Photo> m_photos;   // by key
+    bool m_anew = false;             // the first day changed during a look
     QSet<QString> m_ask;             // keys of photos to ask about whatever the judge says
     QList<QList<Photo>> m_undo;
     int m_revision = 0;

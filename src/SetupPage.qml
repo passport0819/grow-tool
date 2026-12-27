@@ -79,7 +79,7 @@ ScrollView {
                         }
                         NumberField {
                             Layout.fillWidth: true
-                            label: qsTr("Too cold below"); unit: "°C"; unitWidth: 24; decimals: 1; minimum: 0
+                            label: qsTr("Too cold below"); unit: "°C"; unitWidth: 24; decimals: 1; minimum: -20
                             value: page.hasAlerts ? alerts.tooCold : 0
                             onEdited: value => alerts.tooCold = value
                         }

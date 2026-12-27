@@ -22,7 +22,8 @@ public:
     QByteArray status = "200 OK";   // of every answer
 
     FakeServer() {
-        m_server.listen(QHostAddress::LocalHost, 0);
+        if (!m_server.listen(QHostAddress::LocalHost, 0))
+            qFatal("The test server cannot listen: %s", qPrintable(m_server.errorString()));
         connect(&m_server, &QTcpServer::newConnection, this, [this] {
             while (QTcpSocket *socket = m_server.nextPendingConnection())
                 serve(socket);

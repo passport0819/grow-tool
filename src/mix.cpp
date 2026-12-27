@@ -89,7 +89,9 @@ MixResult compute(const MixInput &in) {
     const double mgPerGramEpsom = in.epsomMgPercent * 10;
     r.tapRatio = tapMg > 0 ? tapCa / tapMg : std::numeric_limits<double>::infinity();
 
-    if (in.ratio <= 0 || (in.ratio <= r.tapRatio && mgPerGramEpsom <= 0))
+    // Without calcium and magnesium in the tap water no ratio can be reached.
+    if (in.ratio <= 0 || !(tapCa >= 0) || !(tapMg >= 0) || !(tapCa + tapMg > 0)
+        || (in.ratio <= r.tapRatio && mgPerGramEpsom <= 0))
         return r;
 
     double epsomPerTap = 0, gypsumPerTap = 0;
@@ -103,7 +105,7 @@ MixResult compute(const MixInput &in) {
         return r;
 
     double f = (in.targetEc - in.roEc) / slope;
-    if (!(f >= 0)) {
+    if (!(f > 0)) {
         r.belowRo = true;
         f = 0;
     }
