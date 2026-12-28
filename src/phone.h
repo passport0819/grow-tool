@@ -1,16 +1,19 @@
 #pragma once
 
 #include "acinfinity.h"
+#include "alerts.h"
 #include "climate.h"
 #include "ecowitt.h"
 #include "history.h"
 #include "light.h"
 #include "mixer.h"
+#include "notices.h"
 #include "recording.h"
 
 // The Grow Tool on a phone (phone.cpp, Phone.qml): the tent's readings, their
 // history, leaf VPD and watering water, from the same code as the desktop's pages. It only reads
-// from the controller, and nothing of it runs while it is not on screen; what
+// from the controller. While it is not on screen nothing of it runs but a short
+// look at the tent every now and then, for the notices (TentCheck); what
 // it missed it gets from the AC Infinity cloud when it is opened.
 namespace Phone {
 
@@ -31,20 +34,22 @@ inline void setUp(AcInfinity &ac, Ecowitt &ecowitt, History &history, Climate &c
 
 // The app goes behind others, where Android stops it and may end it at any
 // time: what was typed is taken over, and nothing waits to be saved.
-inline void rest(QObject *window, Climate &climate, LightCalc &light, Mixer &mixer) {
+inline void rest(QObject *window, Climate &climate, LightCalc &light, Mixer &mixer, Alerts &alerts) {
     QMetaObject::invokeMethod(window, "endTyping");
     climate.flush();
     light.flush();
     mixer.flush();
+    alerts.flush();
 }
 
 // Fresh readings when the app comes to the front.
-inline void wake(AcInfinity &ac, Ecowitt &ecowitt) {
+inline void wake(AcInfinity &ac, Ecowitt &ecowitt, Notices &notices) {
     if (ac.status() == AcInfinity::SignedOut || ac.status() == AcInfinity::Failed)
         ac.start();
     else if (ac.status() == AcInfinity::Connected)
         ac.refresh();
     ecowitt.refresh();
+    notices.wake();
 }
 
 }

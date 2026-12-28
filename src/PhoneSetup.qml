@@ -17,6 +17,7 @@ Flickable {
         TapHandler { onTapped: win.endTyping() }
 
         ConnectionsCard {}
+        NoticesCard {}
         GrowCard {}
         CardPanel {
             spacing: 8

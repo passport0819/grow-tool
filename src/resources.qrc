@@ -26,6 +26,7 @@
         <file alias="MixerPage.qml">MixerPage.qml</file>
         <file alias="VpdPage.qml">VpdPage.qml</file>
         <file alias="VpdChart.qml">VpdChart.qml</file>
+        <file alias="VpdScale.qml">VpdScale.qml</file>
         <file alias="LightPage.qml">LightPage.qml</file>
         <file alias="TentPage.qml">TentPage.qml</file>
         <file alias="PlanPage.qml">PlanPage.qml</file>

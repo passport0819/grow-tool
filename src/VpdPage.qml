@@ -284,6 +284,14 @@ ScrollView {
                         }
                     }
 
+                    VpdScale {
+                        Layout.fillWidth: true
+                        value: climate.leafVpd
+                        bands: climate.bands
+                        way: climate.toIdeal
+                        zoneColor: page.zoneColor
+                    }
+
                     PlainLabel {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap

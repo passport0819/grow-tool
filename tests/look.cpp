@@ -44,6 +44,10 @@ namespace {
 struct Air { double temperature, humidity; int level; double soil1, soil2; };
 
 Air airAt(qint64 time) {
+    // CALMAG_LOOK_AIR=<°C>,<%>: now something else than the tent's usual air.
+    const QStringList other = qEnvironmentVariable("CALMAG_LOOK_AIR").split(',');
+    if (other.size() == 2 && time > QDateTime::currentMSecsSinceEpoch() - 60000)
+        return {other[0].toDouble(), other[1].toDouble(), 7, 35, 36};
     const QTime clock = QDateTime::fromMSecsSinceEpoch(time).time();
     const double hour = clock.hour() + clock.minute() / 60.0;
     const bool on = hour >= 20 || hour < 8;
@@ -211,6 +215,14 @@ int main(int argc, char *argv[]) {
     Alerts alerts(dir.path() + "/a.json", dir.path() + "/sent.json");
     if (!fresh)
         alerts.setSoilBelow(1, 35);
+    Notices notices(alerts, ac, eco, Notices::System::ofThisDevice(), dir.path() + "/check.json");
+    if (QFile looks(dir.path() + "/check.json"); looks.open(QIODevice::WriteOnly)) {
+        QJsonArray list;
+        for (int i = 95; i >= 0; --i)
+            list << QJsonArray{double(QDateTime::currentMSecsSinceEpoch() - i * 15 * 60000 - 240000), 900, 1};
+        looks.write(QJsonDocument(QJsonObject{{"looks", list}}).toJson());
+    }
+    notices.wake();
     Exporter exporter(&history, &climate, &light);
     Driver driver(&ac, &plan, dir.path() + "/d.json", dir.path() + "/backup");
     driver.setDelays(20, 0, 60);
@@ -228,7 +240,7 @@ int main(int argc, char *argv[]) {
     const QList<QPair<const char *, QObject *>> objects{
         {"translator", &translator}, {"theme", &theme}, {"mixer", &mixer}, {"climate", &climate}, {"light", &light}, {"plan", &plan},
         {"driver", &driver}, {"acinfinity", &ac}, {"ecowitt", &eco}, {"history", &history}, {"alerts", &alerts},
-        {"exporter", &exporter}, {"photos", &photos}};
+        {"exporter", &exporter}, {"notices", &notices}, {"photos", &photos}};
     for (const auto &[name, object] : objects)
         engine.rootContext()->setContextProperty(QLatin1String(name), object);
     // As main() does it: the VPD page follows the controller.

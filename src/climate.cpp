@@ -75,6 +75,23 @@ QVariantList Climate::idealHumidity() const {
     return {low, high};
 }
 
+QVariantMap Climate::toIdeal() const {
+    const Vpd::Band ideal = Vpd::bands(m_stage).ideal;
+    const double vpd = leafVpd();
+    if (vpd >= ideal.low && vpd <= ideal.high)
+        return {{"off", 0.0}};
+    const bool dry = vpd > ideal.high;
+    QVariantMap way{{"off", vpd - (dry ? ideal.high : ideal.low)}};
+    double low = 0, high = 0;
+    if (Vpd::humidityFor(ideal, m_air, m_offset, low, high)) {
+        // Up to the driest ideal air or down to the most humid.
+        const double change = dry ? std::ceil(low - m_humidity) : std::floor(high - m_humidity);
+        way.insert("humidity", change);
+        way.insert("mold", dry && Vpd::moldRisk(m_stage, m_air, m_humidity + change) > Vpd::MoldLow);
+    }
+    return way;
+}
+
 double Climate::leafVpdAt(double airTemperature, double humidity) const {
     return Vpd::leafVpd(airTemperature, humidity, m_offset);
 }

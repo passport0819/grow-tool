@@ -219,6 +219,11 @@ public:
     // must not get into the way of the computer that carries out the plan.
     void setReadOnly(bool on) { m_readOnly = on; }
 
+    // Asks for the controllers and their air only, not for each port's
+    // settings and automations: for a short look in the background. Then the
+    // history can be loaded of a controller that is offline, too.
+    void setAirOnly(bool on) { m_airOnly = on; }
+
     // Polls this often while signed in; 0 stops polling (tests).
     void setPollInterval(int msec);
 
@@ -287,6 +292,7 @@ private:
     QString m_token;
     int m_pending = 0;
     bool m_readOnly = false;
+    bool m_airOnly = false;
     bool m_retriedLogin = false;
     // See session().
     int m_session = 0;

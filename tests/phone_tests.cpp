@@ -68,6 +68,10 @@ struct PhoneWindow {
     std::unique_ptr<AcInfinity> ac;
     std::unique_ptr<Ecowitt> eco;
     std::unique_ptr<History> history;
+    // What Android would answer, and what it was asked for.
+    bool allowed = true, unrestricted = true, refuses = false;
+    QStringList asked;
+    std::unique_ptr<Notices> notices;
     std::unique_ptr<QQmlApplicationEngine> engine;
     QQuickWindow *window = nullptr;
     QStringList problems;
@@ -115,13 +119,16 @@ struct PhoneWindow {
             eco->setHost(gateway.host());
             ac->start();
         }
+        notices = std::make_unique<Notices>(*alerts, *ac, *eco, Notices::System{
+            [this] { return allowed; }, [this] { return unrestricted; }, [this] { asked << "notices"; }, [this] { asked << "settings"; },
+            [this] { asked << "unrestricted"; }, [this](bool on) { asked << (on ? "look" : "do not look"); return !refuses; }}, dir.path() + "/check.json");
         engine = std::make_unique<QQmlApplicationEngine>();
         QObject::connect(engine.get(), &QQmlApplicationEngine::warnings, engine.get(), [this](const QList<QQmlError> &list) {
             for (const QQmlError &e : list)
                 problems << e.toString();
         });
         const QList<QPair<const char *, QObject *>> objects{{"translator", translator.get()}, {"theme", theme.get()}, {"mixer", mixer.get()},
-            {"climate", climate.get()}, {"light", light.get()}, {"alerts", alerts.get()}, {"acinfinity", ac.get()},
+            {"climate", climate.get()}, {"light", light.get()}, {"alerts", alerts.get()}, {"notices", notices.get()}, {"acinfinity", ac.get()},
             {"ecowitt", eco.get()}, {"history", history.get()}};
         for (const auto &[name, object] : objects)
             engine->rootContext()->setContextProperty(QLatin1String(name), object);
@@ -380,8 +387,10 @@ private slots:
         const QDate day = QDate::currentDate().addDays(-33);
         field->setProperty("text", day.toString("d.M.yyyy"));
         w.mixer->set_tapCa(1.7);
-        Phone::rest(w.window, *w.climate, *w.light, *w.mixer);
+        w.alerts->setWatched("humid", false);
+        Phone::rest(w.window, *w.climate, *w.light, *w.mixer, *w.alerts);
         QCOMPARE(saved("/s.json", "tapCa").toDouble(), 1.7);
+        QCOMPARE(saved("/a.json", "muted").toArray(), QJsonArray{"humid"});
         QCOMPARE(saved("/v.json", "leafOffset").toDouble(), -3.0);
         QCOMPARE(saved("/v.json", "growStart").toString(), day.toString(Qt::ISODate));
         QVERIFY(saved("/l.json", "stage") != stage);
@@ -487,6 +496,12 @@ private slots:
         w.mixer->set_ratio(2.5);
         w.mixer->set_volume(7.3);
         w.mixer->setRoundAmounts(true);
+        w.allowed = w.unrestricted = false;
+        if (QFile looks(w.dir.path() + "/check.json"); looks.open(QIODevice::WriteOnly)) {
+            const double now = double(QDateTime::currentMSecsSinceEpoch());
+            looks.write(QJsonDocument(QJsonObject{{"looks", QJsonArray{QJsonArray{now - 600 * Minute, 1, 1}, QJsonArray{now - Minute, 1, 0}}}}).toJson());
+        }
+        w.notices->wake();
         for (int page = 0; page < 5; ++page) {
             w.show(page);
             const QString cut = cutOff(w.window->contentItem(), width);
@@ -711,6 +726,201 @@ private slots:
         QVERIFY(top("vpdArea") < 250);
         QVERIFY(top("vpdArea") + w.item("vpdArea")->height() < top("vpdResult"));
         QVERIFY(top("vpdResult") + w.item("vpdResult")->height() < top("vpdStage"));
+    }
+
+    // Next to the zone a scale shows on which side of the ideal band the leaf
+    // VPD is, how far, and what would help; the same one as on the desktop.
+    void theVpdScaleShowsTheWay() {
+        PhoneWindow w;
+        QVERIFY(w.window);
+        PlanWindow desktop(40, 0, {{"climate", w.climate.get()}, {"light", w.light.get()}});
+        QVERIFY(desktop.window);
+        desktop.page(1);
+        w.show(2);
+        w.climate->setFollowController(false);
+        w.climate->setAirTemperature(26);
+        const auto middle = [](QQuickItem *i) { return i->mapToScene({i->width() / 2, 0}).x(); };
+        const auto check = [&](QQuickItem *mark, QQuickItem *ideal, QQuickItem *track, QQuickItem *text, double humidity) {
+            QVERIFY(mark && ideal && track && text);
+            w.climate->setHumidity(humidity);
+            QTest::qWait(40);
+            const double left = ideal->mapToScene({0, 0}).x(), right = left + ideal->width(), at = middle(mark);
+            const double start = track->mapToScene({0, 0}).x(), end = start + track->width();
+            QVERIFY(at >= start - 1 && at <= end + 1);
+            const double off = w.climate->toIdeal().value("off").toDouble();
+            QVERIFY2(off < 0 ? at < left : off > 0 ? at > right : at >= left - 0.5 && at <= right + 0.5,
+                     qPrintable(QString("%1 %: %2 in %3..%4").arg(humidity).arg(at).arg(left).arg(right)));
+            const QString said = text->property("text").toString();
+            QCOMPARE(said.contains("above ideal"), off > 0);
+            QCOMPARE(said.contains("below ideal"), off < 0);
+            if (off != 0) {
+                QVERIFY2(said.contains(QString::number(qAbs(off), 'f', 2) + " kPa"), qPrintable(said));
+                const double change = w.climate->toIdeal().value("humidity").toDouble();
+                QVERIFY2(said.contains(QString("about %1 % %2").arg(qAbs(change)).arg(change > 0 ? "higher" : "lower")), qPrintable(said));
+            }
+        };
+        for (const double humidity : {5.0, 25.0, 38.0, 45.0, 60.0, 99.0}) {
+            check(w.item("vpdMark"), w.item("vpdIdeal"), w.item("vpdTrack"), w.item("vpdWay"), humidity);
+            check(desktop.item("vpdMark"), desktop.item("vpdIdeal"), desktop.item("vpdTrack"), desktop.item("vpdWay"), humidity);
+        }
+        // Where more humidity brings mould it says cooler instead.
+        w.climate->setAirTemperature(32);
+        w.climate->setHumidity(45);
+        QTest::qWait(40);
+        QString said = w.item("vpdWay")->property("text").toString();
+        QVERIFY2(said.contains("cooler") && !said.contains("higher"), qPrintable(said));
+        // Too cold for any humidity: that is not blamed, least of all at 0 %.
+        w.climate->setAirTemperature(10);
+        w.climate->setHumidity(0);
+        QTest::qWait(40);
+        said = w.item("vpdWay")->property("text").toString();
+        QVERIFY2(said.contains("below ideal.") && !said.contains("humid"), qPrintable(said));
+        QVERIFY2(w.problems.isEmpty(), qPrintable(w.problems.join('\n')));
+        QVERIFY2(desktop.problems.isEmpty(), qPrintable(desktop.problems.join('\n')));
+    }
+
+    // M5: a switch for each kind, with the limits that count as text.
+    void eachNoticeHasItsSwitch() {
+        PhoneWindow w;
+        QVERIFY(w.window);
+        w.show(4);
+        const auto detail = [&](const char *kind) { return w.item(qPrintable(QStringLiteral("noticeLimit:") + kind))->property("text").toString(); };
+        QCOMPARE(detail("warm"), QString::fromUtf8("Above 30 °C"));
+        w.alerts->setTooWarm(28.5);
+        QCOMPARE(detail("warm"), QString::fromUtf8("Above 28.5 °C"));
+        QVERIFY2(detail("cold").contains(QString::number(w.alerts->tooCold())), qPrintable(detail("cold")));
+        QVERIFY2(detail("humid").contains(QString::number(w.alerts->tooHumid())), qPrintable(detail("humid")));
+        QQuickItem *flick = w.item("noticesCard");
+        while (flick && !flick->inherits("QQuickFlickable"))
+            flick = flick->parentItem();
+        QVERIFY(flick);
+        const auto tap = [&](const char *name) {
+            QQuickItem *item = w.item(name);
+            flick->setProperty("contentY", qMax(0.0, item->mapToItem(flick, {0, 0}).y() + flick->property("contentY").toDouble() - 300));
+            QTest::qWait(40);
+            QTest::mouseClick(w.window, Qt::LeftButton, {}, w.middle(item));
+            QTest::qWait(40);
+        };
+        for (const char *kind : {"warm", "cold", "humid", "missing", "soil"}) {
+            const QByteArray name = QByteArray("notice:") + kind;
+            QVERIFY(w.item(name)->property("checked").toBool());
+            tap(name);
+            QVariantMap others = w.alerts->watched();
+            QCOMPARE(others.take(kind).toBool(), false);
+            QVERIFY2(std::all_of(others.cbegin(), others.cend(), [](const QVariant &on) { return on.toBool(); }), kind);
+            QVERIFY(!w.item(name)->property("checked").toBool());
+            tap(name);
+            QVERIFY(w.alerts->watches(kind));
+            QVERIFY(w.item(name)->property("checked").toBool());
+        }
+        // Changed elsewhere: the switch follows, also after it was tapped.
+        w.alerts->setWatched("warm", false);
+        QVERIFY(!w.item("notice:warm")->property("checked").toBool());
+        // Each pot's limit; without the switch there is none to see.
+        QQuickItem *pot = PlanWindow::named(w.item("noticePot:1"), "input");
+        QVERIFY(pot && pot->isVisible());
+        tap("noticePot:1");
+        QTest::mouseClick(w.window, Qt::LeftButton, {}, w.middle(pot));
+        QTest::keyClick(w.window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(w.window, Qt::Key_3);
+        QVERIFY(!w.alerts->soilBelow().contains("1"));   // 3 % on the way to 35
+        QTest::keyClick(w.window, Qt::Key_5);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.alerts->soilBelow().value("1").toDouble(), 35.0);
+        w.alerts->setWatched("soil", false);
+        QVERIFY(!pot->isVisible());
+        QVERIFY2(w.problems.isEmpty(), qPrintable(w.problems.join('\n')));
+    }
+
+    // Android is asked for no more than is needed, and what it does not allow is said.
+    void whatAndroidHasToAllow() {
+        PhoneWindow w;
+        QVERIFY(w.window);
+        w.show(4);
+        QVERIFY(w.asked.isEmpty());   // not before the app is on screen
+        w.allowed = w.unrestricted = false;
+        w.notices->wake();
+        QCOMPARE(w.asked, (QStringList{"notices", "look"}));
+        QVERIFY(w.item("noticesBlocked")->isVisible() && w.item("noticesHeldBack")->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(w.item("noticesOpenSettings"), "clicked"));
+        QVERIFY(QMetaObject::invokeMethod(w.item("noticesUnrestrict"), "clicked"));
+        QCOMPARE(w.asked.mid(2), (QStringList{"settings", "unrestricted"}));
+        w.allowed = w.unrestricted = true;
+        w.notices->wake();   // back from Android's settings
+        QVERIFY(!w.item("noticesBlocked")->isVisible() && !w.item("noticesHeldBack")->isVisible());
+        QCOMPARE(w.asked.mid(4), QStringList{"look"});   // each time, in case Android dropped the looks
+        // Nothing wanted: no looks any more, and nothing to complain about.
+        w.allowed = w.unrestricted = false;
+        w.notices->wake();
+        w.asked.clear();
+        for (const char *kind : {"warm", "cold", "humid", "missing"})
+            w.alerts->setWatched(kind, false);
+        QVERIFY(w.asked.isEmpty());   // a pot with a limit is left
+        w.alerts->setWatched("soil", false);
+        QCOMPARE(w.asked, QStringList{"do not look"});
+        QVERIFY(!w.item("noticesBlocked")->isVisible() && !w.item("noticesHeldBack")->isVisible());
+        w.alerts->setWatched("humid", true);
+        QCOMPARE(w.asked.mid(1), QStringList{"look"});
+        w.ac->signOut();
+        QCOMPARE(w.asked.mid(2), QStringList{"do not look"});
+
+        QVERIFY(!w.item("noticesLately")->isVisible());
+
+        PhoneWindow fresh(false);   // somebody who has just opened the app
+        fresh.show(4);
+        fresh.allowed = fresh.unrestricted = false;   // Android has not been asked yet
+        fresh.notices->wake();
+        QCOMPARE(fresh.asked, QStringList{"do not look"});
+        const auto how = [&] { return fresh.item("noticesHow")->property("text").toString(); };
+        QVERIFY2(how().contains("sign in"), qPrintable(how()));
+        QVERIFY(!fresh.item("noticesBlocked")->isVisible() && !fresh.item("noticesHeldBack")->isVisible() && !fresh.item("noticesLately")->isVisible());
+        for (const char *kind : {"warm", "cold", "humid", "missing", "soil"})
+            fresh.alerts->setWatched(kind, false);
+        QVERIFY2(how().contains("switched off"), qPrintable(how()));
+        // The pots alone, without a login: the cloud is not asked, so it has not failed either.
+        fresh.alerts->setWatched("soil", true);
+        fresh.eco->setHost(fresh.gateway.host());
+        QCOMPARE(fresh.asked.mid(1), (QStringList{"notices", "look"}));
+        QVERIFY2(how().contains("quarter"), qPrintable(how()));
+        if (QFile looks(fresh.dir.path() + "/check.json"); looks.open(QIODevice::WriteOnly))
+            looks.write(QJsonDocument(QJsonObject{{"looks", QJsonArray{QJsonArray{double(QDateTime::currentMSecsSinceEpoch() - Minute), 1, 0}}}}).toJson());
+        fresh.notices->wake();
+        QString text = how();
+        fresh.refuses = true;   // no promise of looks that Android does not make
+        fresh.notices->wake();
+        QVERIFY2(how().contains("did not agree"), qPrintable(how()));
+        QVERIFY(!fresh.item("noticesLately")->isVisible());
+        fresh.refuses = false;
+        fresh.notices->wake();
+        QCOMPARE(how(), text);
+        const QString lately = fresh.item("noticesLately")->property("text").toString();
+        QVERIFY2(lately.contains("Last look") && !lately.contains("did not answer"), qPrintable(lately));
+    }
+
+    void theSetupSaysWhenItLastLooked() {
+        PhoneWindow w;
+        QVERIFY(w.window);
+        w.show(4);
+        const auto said = [&] { w.notices->wake(); return w.item("noticesLately")->property("text").toString(); };
+        QCOMPARE(said(), QString("There has been no look yet."));
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        const auto write = [&](const QList<int> &minutesAgo, int reached) {
+            QJsonArray looks;
+            for (const int ago : minutesAgo)
+                looks << QJsonArray{double(now - ago * Minute), 800, reached};
+            QFile f(w.dir.path() + "/check.json");
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(QJsonDocument(QJsonObject{{"looks", looks}}).toJson()) > 0);
+        };
+        write({62, 47, 1}, 1);
+        QVERIFY2(said().contains("3 in 24 hours, the longest pause was 46 minutes"), qPrintable(said()));
+        QVERIFY2(said().contains(QDateTime::fromMSecsSinceEpoch(now - Minute).toString("HH:mm")), qPrintable(said()));
+        write({1}, 0);
+        QVERIFY2(said().contains("did not answer") && !said().contains("24 hours"), qPrintable(said()));
+        for (const char *kind : {"warm", "cold", "humid", "missing"})
+            w.alerts->setWatched(kind, false);
+        w.alerts->setSoilBelow(1, 30);   // now it is not asked at all
+        QVERIFY2(said().contains("Last look") && !said().contains("did not answer"), qPrintable(said()));
+        QVERIFY2(w.problems.isEmpty(), qPrintable(w.problems.join('\n')));
     }
 
     // A controller without its humidity is not live: the sliders stay.

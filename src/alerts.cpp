@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -25,9 +26,46 @@ Alerts::Alerts(const QString &settingsPath, const QString &statePath, QObject *p
     syncSent();
 }
 
-Alerts::~Alerts() {
+Alerts::~Alerts() { flush(); }
+
+void Alerts::flush() {
     if (m_file.pending())
         save();
+}
+
+namespace {
+const QStringList AirKinds{"warm", "cold", "humid", "missing"};
+}
+
+bool Alerts::watches(const QString &kind) const {
+    return !m_muted.contains(kind) && (m_enabled || !AirKinds.contains(kind));
+}
+
+bool Alerts::watchesAir() const {
+    return std::any_of(AirKinds.cbegin(), AirKinds.cend(), [this](const QString &kind) { return watches(kind); });
+}
+
+QVariantMap Alerts::watched() const {
+    QVariantMap out{{"soil", watches("soil")}};
+    for (const QString &kind : AirKinds)
+        out.insert(kind, watches(kind));
+    return out;
+}
+
+void Alerts::setWatched(const QString &kind, bool on) {
+    if (on == watches(kind) || (kind != "soil" && !AirKinds.contains(kind)))
+        return;
+    if (on && !m_enabled && AirKinds.contains(kind)) {
+        m_enabled = true;
+        m_muted.unite(QSet<QString>(AirKinds.cbegin(), AirKinds.cend()));
+        m_file.touch("enabled");
+    }
+    if (on)
+        m_muted.remove(kind);
+    else
+        m_muted.insert(kind);
+    m_file.touch("muted");
+    emit changed();
 }
 
 void Alerts::setEnabled(bool on) {
@@ -85,11 +123,12 @@ QStringList Alerts::current() const {
 
 void Alerts::see(const QString &key, bool on, bool over, int checks, qint64 now,
                  const QString &title, const QString &body, bool urgent) {
+    const auto known = m_state.constFind(key);
     if (over) {
-        m_state.remove(key);
+        if (!m_catchingUp || known == m_state.constEnd() || known->sent <= now)
+            m_state.remove(key);
         return;
     }
-    const auto known = m_state.constFind(key);
     if (!on) {
         // Back, but only just: a notice already sent still counts, a count
         // that had only begun does not.
@@ -101,10 +140,25 @@ void Alerts::see(const QString &key, bool on, bool over, int checks, qint64 now,
     ++state.checks;
     // A time ahead of now comes from a clock that was wrong.
     const bool sentLately = state.sent > 0 && state.sent <= now && now - state.sent < AgainMs;
-    if (state.checks < checks || sentLately)
+    if (state.checks < checks || sentLately || m_catchingUp)
         return;
     if (m_sender && m_sender(title, body, urgent, key))
         state.sent = now;
+}
+
+void Alerts::catchUp(const QList<QPair<qint64, Reading>> &past, const Reading &reading, qint64 now) {
+    m_catchingUp = true;
+    for (const auto &[time, then] : past)
+        check(then, time);
+    m_catchingUp = false;
+    check(reading, now);
+}
+
+bool Alerts::airIsOff(const Reading &r) const {
+    // Comparisons with a missing value are false.
+    return (watches("warm") && r.temperature > m_warm) || (watches("cold") && r.temperature < m_cold)
+        || (watches("humid") && r.humidity > m_humid)
+        || (watches("missing") && r.reached && r.expected && !std::isfinite(r.temperature));
 }
 
 void Alerts::check(const Reading &r, qint64 now) {
@@ -119,44 +173,47 @@ void Alerts::check(const Reading &r, qint64 now) {
     const QLocale locale;
     const auto number = [&locale](double value, int decimals) { return locale.toString(value, 'f', decimals); };
 
-    if (m_enabled) {
-        // Without a reading nothing is known about the air: the counts stay.
-        if (std::isfinite(r.temperature)) {
+    for (const QString &kind : AirKinds)
+        if (!watches(kind))
+            m_state.remove(kind);
+    // Without a reading nothing is known about the air: the counts stay.
+    if (std::isfinite(r.temperature)) {
+        if (watches("warm"))
             see("warm", r.temperature > m_warm, r.temperature <= m_warm - 0.5, ChecksOff, now, tr("Too warm in the tent"),
                 tr("%1 °C, above your %2 °C.").arg(number(r.temperature, 1), number(m_warm, 1)), true);
+        if (watches("cold"))
             see("cold", r.temperature < m_cold, r.temperature >= m_cold + 0.5, ChecksOff, now, tr("Too cold in the tent"),
                 tr("%1 °C, below your %2 °C.").arg(number(r.temperature, 1), number(m_cold, 1)), true);
-        }
-        if (std::isfinite(r.humidity))
-            see("humid", r.humidity > m_humid, r.humidity <= m_humid - 2, ChecksOff, now, tr("Too humid in the tent"),
-                tr("%1 % humidity, above your %2 %.").arg(number(r.humidity, 0), number(m_humid, 0)), true);
+    }
+    if (std::isfinite(r.humidity) && watches("humid"))
+        see("humid", r.humidity > m_humid, r.humidity <= m_humid - 2, ChecksOff, now, tr("Too humid in the tent"),
+            tr("%1 % humidity, above your %2 %.").arg(number(r.humidity, 0), number(m_humid, 0)), true);
+    if (r.reached && watches("missing")) {
         const bool missing = r.expected && !std::isfinite(r.temperature);
         see("missing", missing, !missing, ChecksMissing, now,
             r.offline ? tr("Tent controller offline") : tr("No readings from the tent"),
             r.offline ? tr("The AC Infinity cloud has not heard from the controller for about half an hour.")
                       : tr("For about half an hour nothing has come from the AC Infinity cloud."), true);
-    } else {
-        for (const char *key : {"warm", "cold", "humid", "missing"})
-            m_state.remove(key);
     }
 
     // Channels no longer watched forget their notices.
     m_state.removeIf([this](const auto &entry) {
-        return entry.key().startsWith("soil") && !m_soil.contains(entry.key().section(':', 1).toInt());
+        return entry.key().startsWith("soil") && (!watches("soil") || !m_soil.contains(entry.key().section(':', 1).toInt()));
     });
-    for (auto it = m_soil.cbegin(); it != m_soil.cend(); ++it) {
+    for (auto it = m_soil.cbegin(); it != m_soil.cend() && watches("soil"); ++it) {
         const QString channel = QString::number(it.key());
         const QString name = r.soilNames.value(it.key()).isEmpty() ? tr("Channel %1").arg(channel) : r.soilNames.value(it.key());
         const double moisture = r.soil.value(it.key(), qQNaN());
         const bool silent = !std::isfinite(moisture);
-        see("soilSilent:" + channel, silent, !silent, ChecksMissing, now, tr("No soil readings"),
-            tr("%1 has sent nothing for about half an hour.").arg(name), false);
+        if (r.soilExpected)
+            see("soilSilent:" + channel, silent, !silent, ChecksMissing, now, tr("No soil readings"),
+                tr("%1 has sent nothing for about half an hour.").arg(name), false);
         if (!silent)
             see("soil:" + channel, moisture < it.value(), moisture >= it.value() + 3, ChecksOff, now, tr("Time to water"),
                 tr("%1: %2 % soil moisture, below your %3 %.").arg(name, number(moisture, 0), number(it.value(), 0)), false);
     }
 
-    if (sentOf(m_state) != m_onDisk)   // also what could not be written before
+    if (!m_catchingUp && sentOf(m_state) != m_onDisk)   // also what could not be written before
         writeState();
 }
 
@@ -255,6 +312,11 @@ void Alerts::apply(const QJsonObject &o) {
     };
     if (!m_file.changedHere("enabled"))
         m_enabled = o.value("enabled").toBool(m_enabled);
+    if (!m_file.changedHere("muted") && o.value("muted").isArray()) {
+        m_muted.clear();
+        for (const QJsonValue &kind : o.value("muted").toArray())
+            m_muted.insert(kind.toString());
+    }
     number("tooWarm", m_warm, 0, 60);
     number("tooCold", m_cold, -20, 40);
     number("tooHumid", m_humid, 0, 100);
@@ -270,7 +332,9 @@ void Alerts::apply(const QJsonObject &o) {
 
 bool Alerts::save() {
     const bool ok = m_file.save([this] {
-        return QJsonObject{{"enabled", m_enabled}, {"tooWarm", m_warm}, {"tooCold", m_cold}, {"tooHumid", m_humid},
+        QStringList muted(m_muted.cbegin(), m_muted.cend());
+        muted.sort();
+        return QJsonObject{{"enabled", m_enabled}, {"muted", QJsonArray::fromStringList(muted)}, {"tooWarm", m_warm}, {"tooCold", m_cold}, {"tooHumid", m_humid},
                            {"soilBelow", QJsonObject::fromVariantMap(soilBelow())}};
     });
     emit changed();   // saveError

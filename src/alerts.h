@@ -4,6 +4,7 @@
 #include <QMap>
 #include <optional>
 #include <QObject>
+#include <QSet>
 #include <QVariantList>
 #include <functional>
 
@@ -22,6 +23,10 @@ class Alerts : public QObject {
     // {"<channel>": %}: below this the soil wants water; channels without
     // an entry are not watched.
     Q_PROPERTY(QVariantMap soilBelow READ soilBelow NOTIFY changed)
+    // Which kinds of notices are wanted: {warm, cold, humid, missing, soil}.
+    // The desktop has one switch for the first four (enabled); the phone has
+    // one for each.
+    Q_PROPERTY(QVariantMap watched READ watched NOTIFY changed)
     Q_PROPERTY(QString saveError READ saveError NOTIFY changed)
 
 public:
@@ -35,6 +40,12 @@ public:
         double humidity = qQNaN();
         QMap<int, double> soil;          // channel → %, only fresh readings
         QMap<int, QString> soilNames;
+        // The cloud did not answer this device: that says nothing about the
+        // controller, so nothing counts as missing, nor as back again.
+        bool reached = true;
+        // Whether a silent soil sensor is worth a notice; not on the phone,
+        // which hears them at home only.
+        bool soilExpected = true;
     };
     // Shows a notice; false when it could not be shown (tried again). key
     // names what it is about ("warm", "soil:1", …): two pots that are dry have
@@ -70,10 +81,24 @@ public:
     void setTooHumid(double value);
     // 0 stops watching the channel.
     Q_INVOKABLE void setSoilBelow(int channel, double percent);
+    bool watches(const QString &kind) const;
+    // Any kind that needs the cloud.
+    bool watchesAir() const;
+    QVariantMap watched() const;
+    // Switching one of the air's on while enabled is off leaves the others off.
+    Q_INVOKABLE void setWatched(const QString &kind, bool on);
 
     void setSender(const Sender &sender) { m_sender = sender; }
     // now is for tests.
     void check(const Reading &reading, qint64 now = 0);
+    // The same for whoever does not look every five minutes but knows how it
+    // was meanwhile: past are the readings before now, five minutes apart and
+    // oldest first. They count as checks but bring no notice themselves, and
+    // what they say of the time before a notice does not take it back.
+    void catchUp(const QList<QPair<qint64, Reading>> &past, const Reading &reading, qint64 now);
+    // Whether the air or the controller is not as it should be right now, so
+    // that it matters since when.
+    bool airIsOff(const Reading &reading) const;
     // Something planned that is due. key: what it is and for which day.
     struct Reminder { QString key, title, body; };
     // Shows each of them once, also over a restart. Those not in the list any
@@ -83,6 +108,8 @@ public:
     QStringList current() const;
 
     Q_INVOKABLE bool save();
+    // Writes at once what still waits to settle.
+    void flush();
 
 signals:
     void changed();
@@ -105,6 +132,8 @@ private:
     static QMap<QString, qint64> sentOf(const QHash<QString, State> &state);
 
     bool m_enabled = true;
+    QSet<QString> m_muted;     // kinds switched off one by one
+    bool m_catchingUp = false;
     double m_warm = DefaultWarm, m_cold = DefaultCold, m_humid = DefaultHumid;
     QMap<int, double> m_soil;
     QHash<QString, State> m_state;

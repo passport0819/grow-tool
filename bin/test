@@ -2,7 +2,7 @@
 set -eu
 
 ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
-PROGRAMS="calmag_tests grow_tests drive_tests timeline_tests photo_tests layout_tests review_tests phone_tests"
+PROGRAMS="calmag_tests grow_tests check_tests drive_tests timeline_tests photo_tests layout_tests review_tests phone_tests"
 mkdir -p "$ROOT/build"
 # Two runs at once build one after the other.
 exec 9>"$ROOT/build/.test-build.lock"

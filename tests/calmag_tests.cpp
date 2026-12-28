@@ -1314,6 +1314,65 @@ private slots:
         QCOMPARE(again.import(cloud, now), 0);   // only the writer imports
     }
 
+    // How far the leaf VPD is from the ideal band, and the humidity that
+    // leads there. Carried out, that change must give an ideal VPD.
+    void theWayToTheIdealVpd() {
+        QTemporaryDir dir;
+        Climate c(dir.path() + "/vpd.json");
+        for (const int stage : {int(Vpd::Clone), int(Vpd::Veg), int(Vpd::Flower)}) {
+            c.setStage(stage);
+            const double low = c.bands()[0].toDouble(), high = c.bands()[1].toDouble();
+            for (const double offset : {0.0, -2.0}) {
+                c.setLeafOffset(offset);
+                for (double air = 18; air <= 32; air += 0.5) {
+                    for (double humidity = 5; humidity <= 95; humidity += 1) {
+                        c.setAirTemperature(air);
+                        c.setHumidity(humidity);
+                        const QVariantMap way = c.toIdeal();
+                        const double off = way.value("off").toDouble(), vpd = c.leafVpd();
+                        QCOMPARE(off == 0, c.zone() == Vpd::Ideal);
+                        if (off == 0) {
+                            QVERIFY(!way.contains("humidity"));
+                            continue;
+                        }
+                        QVERIFY(qAbs(off - (vpd > high ? vpd - high : vpd - low)) < 1e-9);
+                        QCOMPARE(way.contains("humidity"), c.idealHumidity().size() == 2);
+                        if (!way.contains("humidity"))
+                            continue;
+                        const double change = way.value("humidity").toDouble();
+                        QCOMPARE(change > 0, off > 0);   // too dry: more humidity
+                        QCOMPARE(change, std::round(change));
+                        c.setHumidity(humidity + change);
+                        QVERIFY2(c.zone() == Vpd::Ideal || c.zone() == Vpd::Good,
+                                 qPrintable(QString("%1 °C %2 % %3").arg(air).arg(humidity).arg(change)));
+                    }
+                }
+            }
+        }
+        // 26 °C, leaf 2 °C cooler, flowering: 41 % is the driest ideal one.
+        c.setStage(Vpd::Flower);
+        c.setLeafOffset(-2);
+        c.setAirTemperature(26);
+        c.setHumidity(38);
+        QCOMPARE(c.toIdeal().value("humidity").toDouble(), std::ceil(c.idealHumidity()[0].toDouble()) - 38);
+        QVERIFY(!c.toIdeal().value("mold").toBool());
+        // In the heat the way up leads over 50 % humidity, where buds rot.
+        c.setAirTemperature(32);
+        c.setHumidity(45);
+        QVERIFY(c.idealHumidity()[0].toDouble() > 50);
+        QVERIFY(c.toIdeal().value("mold").toBool());
+        // Nor is more advised where it is too humid for them already.
+        c.setAirTemperature(29);
+        c.setLeafOffset(-0.5);
+        c.setHumidity(51);
+        QVERIFY(c.toIdeal().value("off").toDouble() > 0 && c.moldRisk() > Vpd::MoldLow);
+        QVERIFY(c.toIdeal().value("mold").toBool());
+        // Too humid is never mended by more of it.
+        c.setHumidity(80);
+        QVERIFY(c.toIdeal().value("off").toDouble() < 0);
+        QVERIFY(!c.toIdeal().value("mold").toBool());
+    }
+
     void dewPoint() {
         // Magnus with 17.27 / 237.3 (AZMET) gives 16.69 °C at 25 °C and 60 %.
         QVERIFY(std::abs(Vpd::dewPoint(25, 60) - 16.69) < 0.02);
@@ -2403,6 +2462,122 @@ private slots:
         QCOMPARE(ac.account(), QString("second@example.org"));
         QTRY_VERIFY(!ac.busy());
         QCOMPARE(server.requests.last().headers.value("token"), QByteArray("tok-b"));
+    }
+
+    // Another process renewed the login of the account that was there before
+    // and took its token away again, and the new one's with it.
+    void acInfinitySignsInWhenOnlyTheTokenIsGone() {
+        FakeServer server;
+        int logins = 0;
+        bool accepts = true;
+        server.handler = [&](const FakeServer::Request &r) -> QByteArray {
+            if (r.path == "/api/user/appUserLogin") {
+                ++logins;
+                return accepts ? QByteArray(R"({"code":200,"data":{"appId":"fresh"}})") : QByteArray(R"({"code":10001,"msg":"no"})");
+            }
+            return r.path == "/api/user/devInfoListAll" ? QByteArray(devicesJson) : QByteArray(R"({"code":200,"data":{}})");
+        };
+        MemoryStore store;
+        store.write("acinfinity-email", "grower@example.org");
+        store.write("acinfinity-password", "secret");
+        store.write("acinfinity-token", "tok");
+        AcInfinity ac(&store, server.url());
+        ac.setPollInterval(0);
+        ac.start();
+        QTRY_VERIFY(ac.status() == AcInfinity::Connected && !ac.busy());
+        store.remove("acinfinity-token");
+        ac.refresh();
+        ac.refresh();   // while that sign-in is on its way
+        QTRY_VERIFY(ac.status() == AcInfinity::Connected && !ac.busy());
+        QCOMPARE(logins, 1);
+        QCOMPARE(store.read("acinfinity-token"), QString("fresh"));
+        QCOMPARE(ac.controllers().size(), 2);
+        // Refused: not asked for ever.
+        accepts = false;
+        store.remove("acinfinity-token");
+        ac.refresh();
+        QTRY_COMPARE(ac.status(), int(AcInfinity::Failed));
+        ac.refresh();
+        ac.refresh();
+        QTRY_VERIFY(!ac.busy());
+        QCOMPARE(logins, 2);
+        QCOMPARE(ac.status(), int(AcInfinity::SignedOut));
+        // Signed out elsewhere: that takes the e-mail away first.
+        accepts = true;
+        store.write("acinfinity-token", "tok");
+        ac.start();
+        QTRY_VERIFY(ac.status() == AcInfinity::Connected && !ac.busy());
+        store.remove("acinfinity-email");
+        store.remove("acinfinity-token");
+        ac.refresh();
+        QCOMPARE(ac.status(), int(AcInfinity::SignedOut));
+        QCOMPARE(logins, 2);
+    }
+
+    // Another process renews the login of the account so far while this one
+    // changes it. However their steps fall together, the new account's name
+    // never stands above the tents of the old one.
+    void acInfinityChangesTheAccountDuringARenewal() {
+        struct Shared : MemoryStore {
+            std::function<void()> before;
+            bool write(const QString &key, const QString &value) override {
+                if (before)
+                    before();
+                return MemoryStore::write(key, value);
+            }
+        };
+        FakeServer server;
+        server.handler = [](const FakeServer::Request &r) -> QByteArray {
+            if (r.path == "/api/user/appUserLogin")
+                return R"({"code":200,"data":{"appId":"tok-b"}})";
+            return r.path == "/api/user/devInfoListAll" ? QByteArray(devicesJson) : QByteArray(R"({"code":200,"data":{}})");
+        };
+        // How many of the other's four steps are done before each of the three writes here.
+        for (int first = 0; first <= 4; ++first) {
+            for (int second = first; second <= 4; ++second) {
+                for (int third = second; third <= 4; ++third) {
+                    Shared store;
+                    store.write("acinfinity-email", "a@example.org");
+                    store.write("acinfinity-password", "secret-a");
+                    store.write("acinfinity-token", "tok-a");
+                    AcInfinity ac(&store, server.url());
+                    ac.setPollInterval(0);
+                    ac.start();
+                    QTRY_VERIFY(ac.status() == AcInfinity::Connected && !ac.busy());
+                    int done = 0, writes = 0;
+                    bool renews = true, away = false;
+                    // As login() renews: look, write the token, look again, take it away.
+                    const auto other = [&](int upTo) {
+                        for (; done < upTo; ++done) {
+                            const bool same = store.m_values.value("acinfinity-email") == "a@example.org";
+                            if (done == 0)
+                                renews = same;
+                            else if (done == 1 && renews)
+                                store.m_values.insert("acinfinity-token", "tok-a2");
+                            else if (done == 2)
+                                away = renews && !same;
+                            else if (done == 3 && away)
+                                store.m_values.remove("acinfinity-token");
+                        }
+                    };
+                    store.before = [&] {
+                        other(writes == 0 ? first : writes == 1 ? second : third);
+                        ++writes;
+                        if (writes == 3)
+                            store.before = nullptr;
+                    };
+                    ac.signIn("b@example.org", "secret-b");
+                    QTRY_VERIFY(writes >= 3);
+                    other(4);
+                    ac.refresh();
+                    QTRY_VERIFY(ac.status() == AcInfinity::Connected && !ac.busy());
+                    const QByteArray how = QByteArray::number(first) + QByteArray::number(second) + QByteArray::number(third);
+                    QVERIFY2(ac.account() == "b@example.org", how);
+                    QVERIFY2(server.requests.last().headers.value("token") == "tok-b", how);
+                    QVERIFY2(store.read("acinfinity-token") == "tok-b", how);
+                }
+            }
+        }
     }
 
     void historyRetriesAFailedCleanup() {   // CodeRabbit on a7a5c9e

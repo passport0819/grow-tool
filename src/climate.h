@@ -24,6 +24,11 @@ class Climate : public QObject {
     // Humidity range for the ideal band at the current temperature: [low, high],
     // or empty when no humidity reaches it.
     Q_PROPERTY(QVariantList idealHumidity READ idealHumidity NOTIFY inputChanged)
+    // From the leaf VPD to the ideal band: {off: kPa above (+) or below (-) it,
+    // 0 inside; humidity: by how many whole % the humidity would have to
+    // change, left out when none reaches the band; mold: more
+    // humidity would lead to where grey mould threatens}.
+    Q_PROPERTY(QVariantMap toIdeal READ toIdeal NOTIFY inputChanged)
     // The day the grow began, as yyyy-MM-dd, or empty.
     Q_PROPERTY(QString growStart READ growStart WRITE setGrowStart NOTIFY growStartChanged)
     Q_PROPERTY(double growStartMs READ growStartMs NOTIFY growStartChanged)
@@ -72,6 +77,7 @@ public:
     int zone() const;
     QVariantList bands() const;
     QVariantList idealHumidity() const;
+    QVariantMap toIdeal() const;
     QString saveError() const { return m_saveError; }
     double dewPoint() const;
     int moldRisk() const;
