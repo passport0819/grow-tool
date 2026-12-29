@@ -14,8 +14,9 @@
 // hour (CheckJob.java), more seldom when it wants to save power. Whether
 // something has lasted long enough is not counted from look to look but read
 // from the cloud, which has a reading for every minute; Alerts then judges as
-// on the desktop. The soil has no such history and, like the air when the
-// cloud gives none or gives it late, must be found so in two looks. It only reads: nothing is
+// on the desktop. The soil and its sensors' batteries have no such history and,
+// like the air when the cloud gives none or gives it late, must be found so
+// in two looks. It only reads: nothing is
 // sent to the controller and nothing written to the history.
 class TentCheck : public QObject {
     Q_OBJECT

@@ -67,7 +67,7 @@ CardPanel {
     Kind { kind: "cold"; title: qsTr("Too cold"); detail: qsTr("Below %1 °C").arg(card.limit(alerts.tooCold)) }
     Kind { kind: "humid"; title: qsTr("Too humid"); detail: qsTr("Above %1 % humidity").arg(card.limit(alerts.tooHumid)) }
     Kind { kind: "missing"; title: qsTr("Controller unreachable"); detail: qsTr("No readings for half an hour") }
-    Kind { kind: "soil"; title: qsTr("Time to water"); detail: qsTr("At home only: the soil sensors answer on the home network.") }
+    Kind { kind: "soil"; title: qsTr("Time to water"); detail: qsTr("At home only, where the soil sensors answer. A pot with a limit also tells of a low sensor battery.") }
 
     // Each pot has its own limit.
     ColumnLayout {

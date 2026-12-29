@@ -27,6 +27,7 @@ struct Tent {
     std::function<QPair<double, double>(int minutesAgo)> before = [this](int) { return qMakePair(temperature, humidity); };
     bool history = true, reachable = true, atHome = true, controller = true;
     QMap<int, int> soil{{1, 50}, {2, 50}};
+    QMap<int, int> battery;   // bars; 5 without an entry
     QList<Notice> notices;
     bool shows = true;   // Android lets notices out
 
@@ -53,7 +54,7 @@ struct Tent {
             QJsonArray list;
             for (auto it = soil.cbegin(); it != soil.cend(); ++it)
                 list.append(QJsonObject{{"channel", QString::number(it.key())}, {"name", it.key() == 1 ? "Left" : "Right"},
-                                        {"battery", "5"}, {"humidity", QString::number(it.value()) + '%'}});
+                                        {"battery", QString::number(battery.value(it.key(), 5))}, {"humidity", QString::number(it.value()) + '%'}});
             return QJsonDocument(QJsonObject{{"ch_soil", list}}).toJson();
         };
         Ecowitt eco(dir.path() + "/e.json");
@@ -101,6 +102,11 @@ struct Tent {
         for (const char *key : {"temperature", "humidity"})
             if (check.contains(QLatin1String(key)))
                 check.insert(QLatin1String(key), pair(check.value(QLatin1String(key))));
+        QJsonObject cells = check.value("battery").toObject();
+        for (auto it = cells.begin(); it != cells.end(); ++it)
+            it.value() = pair(it.value());
+        if (!cells.isEmpty())
+            check.insert("battery", cells);
         QJsonObject pots = check.value("soil").toObject();
         for (auto it = pots.begin(); it != pots.end(); ++it)
             it.value() = pair(it.value());
@@ -363,6 +369,39 @@ private slots:
         QVERIFY(tent.look().isEmpty());
         tent.later(15);
         QCOMPARE(tent.look(), QStringList{"soil:1"});
+    }
+
+    // The battery has no history either: low in two looks, then once a week.
+    void aLowBatteryIsToldAfterTwoLooks() {
+        Tent tent;
+        tent.battery = {{1, 1}};
+        tent.set([](Alerts &a) { a.setSoilBelow(1, 30); });
+        QVERIFY(tent.look().isEmpty());
+        tent.later(15);
+        QCOMPARE(tent.look(), QStringList{"battery:1"});
+        QVERIFY2(tent.notices[0].body.contains("Left"), qPrintable(tent.notices[0].body));
+        tent.later(2 * 24 * 60);
+        QVERIFY(tent.look().isEmpty());
+        tent.later(15);
+        QVERIFY(tent.look().isEmpty());
+        tent.later(6 * 24 * 60);
+        tent.look();
+        tent.later(15);
+        tent.look();
+        QCOMPARE(tent.notices.size(), 2);
+    }
+
+    // A single low reading says nothing yet.
+    void aBatteryLowOnceIsNotTold() {
+        Tent tent;
+        tent.set([](Alerts &a) { a.setSoilBelow(1, 30); });
+        QVERIFY(tent.look().isEmpty());
+        tent.later(15);
+        tent.battery = {{1, 1}};
+        QVERIFY(tent.look().isEmpty());
+        tent.later(15);
+        tent.battery = {{1, 5}};
+        QVERIFY(tent.look().isEmpty());
     }
 
     // For the pots alone the cloud is not asked, whether it would answer or not.

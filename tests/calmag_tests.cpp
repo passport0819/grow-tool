@@ -1371,6 +1371,15 @@ private slots:
         c.setHumidity(80);
         QVERIFY(c.toIdeal().value("off").toDouble() < 0);
         QVERIFY(!c.toIdeal().value("mold").toBool());
+
+        // With the lamps off the way is worked out with that offset.
+        c.setStage(1);
+        c.setAirTemperature(25);
+        c.setHumidity(38);
+        c.setLeafOffset(-2);
+        c.setLeafOffsetDark(0);
+        c.setLampsOn(false);
+        QCOMPARE(c.toIdeal().value("humidity").toDouble(), std::ceil(c.idealHumidity()[0].toDouble()) - 38);
     }
 
     void dewPoint() {

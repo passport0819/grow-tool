@@ -31,6 +31,7 @@
         <file alias="NoticesCard.qml">NoticesCard.qml</file>
         <file alias="GrowCard.qml">GrowCard.qml</file>
         <file alias="ConnectionsCard.qml">ConnectionsCard.qml</file>
+        <file alias="LeafOffsets.qml">LeafOffsets.qml</file>
         <file alias="NumberField.qml">NumberField.qml</file>
         <file alias="DateField.qml">DateField.qml</file>
         <file alias="CardPanel.qml">CardPanel.qml</file>

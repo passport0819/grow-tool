@@ -6,6 +6,7 @@
 #include <QPointer>
 #include <QScopeGuard>
 
+#include "recording.h"
 #include "alerts.h"
 #include "fakecloud.h"
 #include "planwindow.h"
@@ -19,7 +20,7 @@ struct Tent {
     std::unique_ptr<AcInfinity> ac;
     Ecowitt eco;
     Alerts alerts;
-    int left = 41, right = 30;
+    int left = 41, right = 30, battery = 4;
     std::unique_ptr<PlanWindow> w;
 
     explicit Tent(int width = 480, bool connected = true, const QMap<QString, QObject *> &more = {})
@@ -27,7 +28,7 @@ struct Tent {
         cloud.furnish();
         gateway.handler = [this](const FakeServer::Request &) {
             return QStringLiteral(R"({"ch_soil":[{"channel":"1","name":"Left","battery":"5","humidity":"%1%"},
-                                                 {"channel":"2","name":"Right","battery":"4","humidity":"%2%"}]})").arg(left).arg(right).toUtf8();
+                                                 {"channel":"2","name":"Right","battery":"%3","humidity":"%2%"}]})").arg(left).arg(right).arg(battery).toUtf8();
         };
         if (connected)
             store.write("acinfinity-token", "tok");
@@ -298,6 +299,65 @@ private slots:
         QVERIFY(number() != before);
     }
 
+    // With the lamps off the tent's leaf VPD takes the offset for that, and the
+    // VPD page that follows the controller says the same.
+    void inTheDarkTheOtherLeafOffsetCounts() {
+        Tent t;
+        Climate *climate = t.w->climate.get();
+        climate->setLeafOffset(-2);
+        climate->setLeafOffsetDark(1);
+        followAir(*climate, *t.ac);
+        climate->setFollowController(true);
+        const auto number = [&] { return t.w->item("airVpd")->property("number").toString(); };
+        const auto with = [&](double offset) {
+            const QVariantMap c = t.ac->controllers().value(t.ac->tentIndex()).toMap();
+            return QString::number(Vpd::leafVpd(c.value("temperature").toDouble(), c.value("humidity").toDouble(), offset), 'f', 2);
+        };
+        QTRY_VERIFY(t.w->shown("airVpd") && liveLight(t.ac->controllers()) == 0);
+        QTRY_COMPARE(number(), with(1));
+        QVERIFY(!climate->lampsOn());
+        t.cloud.speed = 7;
+        t.ac->refresh();
+        QTRY_COMPARE(liveLight(t.ac->controllers()), 1);
+        QTRY_COMPARE(number(), with(-2));
+        QVERIFY(climate->lampsOn());
+        QCOMPARE(liveLight({}), -1);
+        // Offline the last readings stay, and so does the offset they had.
+        t.cloud.speed = 0;
+        t.ac->refresh();
+        QTRY_COMPARE(number(), with(1));
+        t.cloud.online = false;
+        t.ac->refresh();
+        QTRY_VERIFY(!t.ac->controllers().value(t.ac->tentIndex()).toMap().value("online").toBool() && !t.ac->busy());
+        QTest::qWait(60);
+        QCOMPARE(number(), with(1));
+        QVERIFY2(t.w->problems.isEmpty(), qPrintable(t.w->problems.join('\n')));
+    }
+
+    // By hand the page is told whether the lamps are on, once that matters.
+    void theVpdPageAsksForTheLamps() {
+        PlanWindow w(38, 6);
+        w.page(1);
+        QTest::qWait(80);
+        w.climate->setFollowController(false);
+        QVERIFY(!w.shown("vpdLamps") && w.shown("leafOffsetDark"));
+        QVERIFY(w.text("leafOffsetHint").startsWith("With the lamps off the same"));
+        w.climate->setLeafOffsetDark(1);
+        QTRY_VERIFY(w.shown("vpdLamps") && w.item("vpdLamps")->width() > 100);
+        const double lit = w.climate->leafVpd();
+        w.click("vpdLamps", 0.75);
+        QVERIFY(!w.climate->lampsOn() && w.climate->leafVpd() > lit);
+        w.click("vpdLamps", 0.25);
+        QCOMPARE(w.climate->leafVpd(), lit);
+        // Emptied, the field is the lamps-on value again.
+        w.click("leafOffsetDark", 0.8);
+        w.key(Qt::Key_A, Qt::ControlModifier);
+        w.key(Qt::Key_Delete);
+        QVERIFY(!w.climate->leafOffsetDarkSet());
+        QTRY_VERIFY(!w.shown("vpdLamps"));
+        QVERIFY2(w.problems.isEmpty(), qPrintable(w.problems.join('\n')));
+    }
+
     void aDeviceOpensOnAClick() {
         Tent t;
         QTRY_VERIFY(t.w->item("port:1") && t.w->item("port:1")->width() > 0);
@@ -340,6 +400,27 @@ private slots:
         t.right = 60;
         t.eco.refresh();
         QTRY_VERIFY(!t.w->shown("soilDry:2"));
+    }
+
+    void aLowSensorBatteryShowsAtItsPot() {
+        Tent t;
+        QTRY_VERIFY(t.w->item("soilBattery:2") && t.eco.channels().size() == 2);
+        QVERIFY(!t.w->shown("soilBattery:1") && !t.w->shown("soilBattery:2"));
+        t.battery = 1;
+        t.eco.refresh();
+        QTRY_VERIFY(t.w->shown("soilBattery:2"));
+        const auto known = [&t](int sinceSecs) {
+            return tentReading(*t.ac, t.eco, QDateTime::currentDateTime().addSecs(sinceSecs)).soilBattery;
+        };
+        QCOMPARE(known(0), (QMap<int, int>{{1, EcowittApi::BatteryGood}, {2, EcowittApi::BatteryLow}}));
+        QVERIFY(known(700).isEmpty());   // old readings do not count
+        QVERIFY(!t.w->shown("soilBattery:1"));
+        t.battery = 3;
+        t.eco.refresh();
+        QTRY_VERIFY(!t.w->shown("soilBattery:2"));
+        t.battery = 0;   // this gateway counts bars (the other pot has five), so empty
+        t.eco.refresh();
+        QTRY_VERIFY(t.w->shown("soilBattery:2"));
     }
 
     // Without a controller the page says so and leads to the connections.

@@ -712,6 +712,182 @@ private slots:
         QVERIFY(alerts.current().isEmpty());
     }
 
+    // The leaves lie closer to the air in the dark: a second offset, which is
+    // the first one until it is entered.
+    void theDarkHasItsOwnLeafOffset() {
+        QTemporaryDir dir;
+        const QString path = dir.path() + "/v.json";
+        {
+            Climate c(path);
+            c.setLeafOffset(-2);
+            QVERIFY(!c.leafOffsetDarkSet());
+            QCOMPARE(c.leafOffsetDark(), -2.0);
+            c.setLampsOn(false);
+            QCOMPARE(c.leafVpdAt(20, 50), Vpd::leafVpd(20, 50, -2));
+            QVERIFY(c.save());
+        }
+        {
+            Climate c(path);
+            QVERIFY(!c.leafOffsetDarkSet());   // still follows, also from the file
+            c.setLeafOffset(-1);
+            QCOMPARE(c.leafOffsetDark(), -1.0);
+            c.setLeafOffsetDark(-1);           // the same value, but entered
+            QVERIFY(c.leafOffsetDarkSet());
+            c.setLeafOffsetDark(qQNaN());      // emptied: follows again
+            QVERIFY(!c.leafOffsetDarkSet());
+            c.setLeafOffsetDark(-0.5);
+            c.setLeafOffset(-1.5);
+            QCOMPARE(c.leafOffsets(), Vpd::LeafOffsets(-1.5, -0.5));
+            QVERIFY(c.save());
+        }
+        Climate c(path);
+        QVERIFY(c.leafOffsetDarkSet() && c.lampsOn());
+        QCOMPARE(c.leafOffsets(), Vpd::LeafOffsets(-1.5, -0.5));
+        c.setAirTemperature(20);
+        c.setHumidity(50);
+        c.setStage(Vpd::Flower);
+        QCOMPARE(c.leafVpd(), Vpd::leafVpd(20, 50, -1.5));
+        QCOMPARE(c.zone(), int(Vpd::Acceptable));
+        const double wetter = c.idealHumidity()[1].toDouble();
+        c.setLampsOn(false);
+        QCOMPARE(c.leafVpd(), Vpd::leafVpd(20, 50, -0.5));
+        QCOMPARE(c.zone(), int(Vpd::Good));
+        QVERIFY(c.idealHumidity()[1].toDouble() > wetter);
+        // Asked for the tent, the lamps there count and not the page's.
+        QCOMPARE(c.leafVpdAt(20, 50, 1), Vpd::leafVpd(20, 50, -1.5));
+        QCOMPARE(c.leafVpdAt(20, 50, -1), Vpd::leafVpd(20, 50, -1.5));   // not known
+        c.setLampsOn(true);
+        QCOMPARE(c.leafVpdAt(20, 50, 0), Vpd::leafVpd(20, 50, -0.5));
+        QCOMPARE(c.zoneAt(20, 50, 0), int(Vpd::Good));
+        c.setLeafOffsetDark(-99);
+        QCOMPARE(c.leafOffsetDark(), -Climate::MaxOffset);
+    }
+
+    // Every reading counts with the lamps of its time: in the lines, their
+    // figures, the days, the timeline and the tables.
+    void theHistoryTakesTheOffsetOfTheLamps() {
+        QTemporaryDir dir;
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        writeHistory(dir.path(), startOfDay(3), now);
+        const Vpd::LeafOffsets both(-2, -0.5);
+        const double lit = Vpd::leafVpd(25, 60, -2), dark = Vpd::leafVpd(19, 55, -0.5);
+        Climate climate(dir.path() + "/v.json");
+        climate.setLeafOffset(-2);
+        climate.setLeafOffsetDark(-0.5);
+        History h(dir.path(), {climate.leafOffsets(), Vpd::Veg});
+        const Days::Day day = h.days().first();
+        QVERIFY(qAbs(day.on.spans.value("vpd").mean - lit) < 0.001);
+        QVERIFY(qAbs(day.off.spans.value("vpd").mean - dark) < 0.001);
+        for (const History::Sample &s : h.samples())
+            QCOMPARE(History::value(s, "vpd", both), History::lit(s) == 0 ? dark : lit);
+        const QVariantMap stats = h.stats("vpd", 48, both, now);
+        QCOMPARE(stats.value("min").toDouble(), std::min(lit, dark));
+        QCOMPARE(stats.value("max").toDouble(), std::max(lit, dark));
+        const QVariantMap off = climate.dayNight(&h, 48, 0, now).value("off").toMap();
+        QVERIFY(qAbs(off.value("vpd").toMap().value("mean").toDouble() - dark) < 0.001);
+        // A reading that does not know the lamps counts as with them on.
+        History::Sample unknown;
+        unknown.temperature = 19;
+        unknown.humidity = 60;
+        QCOMPARE(History::value(unknown, "vpd", both), Vpd::leafVpd(19, 60, -2));
+        LightCalc light(dir.path() + "/l.json");
+        Exporter tables(&h, &climate, &light);
+        QVERIFY(tables.readings('.').contains(QString::number(dark, 'f', 3)));
+        // Another value for the dark alone is news for the charts, too.
+        QSignalSpy changed(&h, &History::changed);
+        h.setDayContext({Vpd::LeafOffsets(-2, -1), Vpd::Veg});
+        QCOMPARE(changed.count(), 1);
+    }
+
+    // Some gateways send 0 for normal and 1 for low, others one to five bars.
+    void theBatteryIsReadInBothWays() {
+        using namespace EcowittApi;
+        QCOMPARE(batteryState("0"), BatteryGood);   // the flag, not an empty one
+        QCOMPARE(batteryState("1"), BatteryLow);
+        QCOMPARE(batteryState("2"), BatteryFair);
+        QCOMPARE(batteryState(" 3 "), BatteryGood);
+        QCOMPARE(batteryState("5"), BatteryGood);
+        for (const char *odd : {"", "--", "6", "9", "-1", "1.2"})
+            QCOMPARE(batteryState(odd), BatteryUnknown);
+        // Where bars are counted, none left is empty.
+        QCOMPARE(batteryState("0", true), BatteryLow);
+        QCOMPARE(batteryState("5", true), BatteryGood);
+    }
+
+    void aLowSensorBatteryIsToldOnceAWeek() {
+        QTemporaryDir dir;
+        Alerts alerts(dir.path() + "/a.json", dir.path() + "/sent.json");
+        Notices got;
+        alerts.setSender(got.sender());
+        qint64 now = QDateTime::currentMSecsSinceEpoch();
+        Alerts::Reading r = reading(25);
+        r.soilNames = {{1, "Left"}};
+        const auto check = [&](int battery, int times) {
+            r.soilBattery = {{1, battery}};
+            for (int i = 0; i < times; ++i)
+                alerts.check(r, now += Step);
+        };
+        check(EcowittApi::BatteryLow, Alerts::ChecksMissing - 1);
+        QVERIFY(got.titles.isEmpty());
+        check(EcowittApi::BatteryLow, 1);
+        QCOMPARE(got.titles, QStringList{"Soil sensor: battery low"});
+        QCOMPARE(got.keys, QStringList{"battery:1"});
+        QVERIFY2(got.bodies[0].contains("Left"), qPrintable(got.bodies[0]));
+        // Back and forth between one and two bars is the same low battery.
+        check(EcowittApi::BatteryFair, 3);
+        check(EcowittApi::BatteryLow, 10);
+        // Without an answer from the gateway nothing is known.
+        r.soilBattery.clear();
+        alerts.check(r, now += Step);
+        QCOMPARE(got.titles.size(), 1);
+        now += Alerts::AgainMs * 2;
+        check(EcowittApi::BatteryLow, 10);
+        QCOMPARE(got.titles.size(), 1);   // not every day
+        now += Alerts::BatteryAgainMs;
+        check(EcowittApi::BatteryLow, Alerts::ChecksMissing);
+        QCOMPARE(got.titles.size(), 2);
+        // A new one ends it, and the next low one is told again.
+        check(EcowittApi::BatteryGood, 1);
+        QVERIFY(alerts.current().isEmpty());
+        check(EcowittApi::BatteryLow, Alerts::ChecksMissing);
+        QCOMPARE(got.titles.size(), 3);
+    }
+
+    // A sensor that goes back and forth before the first notice gets one, too.
+    void aWaveringBatteryIsToldAsWell() {
+        QTemporaryDir dir;
+        Alerts alerts(dir.path() + "/a.json", dir.path() + "/sent.json");
+        Notices got;
+        alerts.setSender(got.sender());
+        qint64 now = QDateTime::currentMSecsSinceEpoch();
+        Alerts::Reading r = reading(25);
+        for (int i = 0; i < 2 * Alerts::ChecksMissing; ++i) {
+            r.soilBattery = {{1, i % 2 ? EcowittApi::BatteryFair : EcowittApi::BatteryLow}};
+            alerts.check(r, now += Step);
+        }
+        QCOMPARE(got.keys, QStringList{"battery:1"});
+    }
+
+    // The switch for the notices ends it, except for a pot that is watched.
+    void theBatteryNoticeFollowsTheSwitch() {
+        QTemporaryDir dir;
+        Alerts alerts(dir.path() + "/a.json", dir.path() + "/sent.json");
+        Notices got;
+        alerts.setSender(got.sender());
+        alerts.setEnabled(false);
+        alerts.setSoilBelow(2, 10);
+        qint64 now = QDateTime::currentMSecsSinceEpoch();
+        Alerts::Reading r = reading(25);
+        r.soil = {{1, 40.0}, {2, 40.0}};
+        r.soilBattery = {{1, EcowittApi::BatteryLow}, {2, EcowittApi::BatteryLow}};
+        for (int i = 0; i < Alerts::ChecksMissing; ++i)
+            alerts.check(r, now += Step);
+        QCOMPARE(got.keys, QStringList{"battery:2"});
+        alerts.setSoilBelow(2, 0);
+        alerts.check(r, now += Step);
+        QVERIFY(alerts.current().isEmpty());
+    }
+
     void theCheckLooksAtFreshReadingsOnly() {
         FakeServer server;
         bool online = true;

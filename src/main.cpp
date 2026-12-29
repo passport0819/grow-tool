@@ -83,7 +83,7 @@ static int record(int argc, char *argv[]) {
     Climate climate;   // only read here: leaf offset, stage, start of the grow
     LightCalc light;   // only read here, as the plan is: for the reminders
     Plan plan(&climate, &light);
-    History history({}, {climate.leafOffset(), climate.stage()});
+    History history({}, {climate.leafOffsets(), climate.stage()});
     history.setRecorder(true);
     recordReadings(history, ac, ecowitt, &climate);
     Alerts alerts;
@@ -144,7 +144,7 @@ int main(int argc, char *argv[]) {
     const auto secrets = Platform::secretStore();
     AcInfinity acinfinity(secrets.get());
     Ecowitt ecowitt;
-    History history({}, {climate.leafOffset(), climate.stage()});
+    History history({}, {climate.leafOffsets(), climate.stage()});
     recordReadings(history, acinfinity, ecowitt, &climate);
     Exporter exporter(&history, &climate, &light);
     // Notices go out from the process that records: this one while no

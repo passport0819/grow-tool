@@ -9,6 +9,7 @@
         <file alias="HistoryPanel.qml">HistoryPanel.qml</file>
         <file alias="TargetSlider.qml">TargetSlider.qml</file>
         <file alias="WishSlider.qml">WishSlider.qml</file>
+        <file alias="LeafOffsets.qml">LeafOffsets.qml</file>
         <file alias="NumberField.qml">NumberField.qml</file>
         <file alias="DateField.qml">DateField.qml</file>
         <file alias="TimeField.qml">TimeField.qml</file>

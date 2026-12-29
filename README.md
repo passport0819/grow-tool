@@ -60,6 +60,12 @@ fact sheet PPFS-GEN-19), and in flowering above 50 % (Oregon State and Utah
 State extension). With an AC Infinity controller connected, the page can
 follow the controller's air values.
 
+The leaf's difference to the air can be entered for the lamps on and for the
+lamps off, as leaves in the dark usually lie closer to the air; while the second
+is not entered the first counts for both. The tent, the history, the days and the
+tables take the one for the lamps at that time. Day lines written before stay
+as they are.
+
 ## Light
 
 Worked out for an example setup: two SANlight EVO 3-60 on ports 1 and 2 of the
@@ -169,7 +175,8 @@ Live readings from the grow room:
   (15 °C) or too humid (80 %) for about a quarter of an hour, and when the
   controller is offline or sends no readings for about half an hour; again
   after a day while it lasts. The limits can be changed. Each soil sensor can
-  have its own limit below which the app reminds you to water. Notices need the
+  have its own limit below which the app reminds you to water. A soil sensor
+  whose battery the gateway calls low is named once a week. Notices need the
   window open or the recorder service running.
 - **Tables**: "Save as tables (CSV)" on the Setup page writes the samples and the days to the
   downloads folder and never replaces a file there.
@@ -227,7 +234,8 @@ Soil moisture comes from the gateway in the home network only, and its history
 only grows while the app is open there. No photos, no plan.
 
 It has notices of its own, each with a switch: too warm, too cold, too humid,
-controller unreachable, time to water (at home only). About every quarter of an
+controller unreachable, time to water (at home only). A pot with a limit also
+tells of a low sensor battery, after two looks at home. About every quarter of an
 hour Android starts it for a few seconds without a window, with no lasting
 symbol in the status bar. If something is off then, the look asks the cloud for
 the minutes before, so that one look is enough to tell what lasts from a door

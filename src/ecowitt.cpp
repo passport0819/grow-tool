@@ -56,6 +56,14 @@ bool parseSoil(const QJsonObject &live, QList<Soil> &out) {
     return true;
 }
 
+Battery batteryState(const QString &reported, bool bars) {
+    bool ok = false;
+    const int value = reported.trimmed().toInt(&ok);
+    if (!ok || value < 0 || value > 5)
+        return BatteryUnknown;
+    return value == 1 || (value == 0 && bars) ? BatteryLow : value == 2 ? BatteryFair : BatteryGood;
+}
+
 void parseRoom(const QJsonObject &live, double &temperature, double &humidity) {
     temperature = qQNaN();
     humidity = qQNaN();
@@ -143,6 +151,7 @@ void Ecowitt::setHost(const QString &host) {
     if (h == m_host)
         return;
     m_host = h;
+    m_batteryBars = false;
     emit hostChanged();
     save();
     forgetReadings();
@@ -222,10 +231,13 @@ void Ecowitt::fetch(bool quiet) {
             setStatus(Failed, tr("%1 answers, but not like an Ecowitt gateway.").arg(m_host));
             return;
         }
+        // A flag is never more than 1.
+        for (const Soil &s : soil)
+            m_batteryBars = m_batteryBars || s.battery.trimmed().toInt() > 1;
         QVariantList list;
         for (const Soil &s : soil)
             list << QVariantMap{{"channel", s.channel}, {"name", s.name}, {"moisture", s.moisture},
-                                {"battery", s.battery}};
+                                {"battery", s.battery}, {"batteryState", int(batteryState(s.battery, m_batteryBars))}};
         m_channels = list;
         parseRoom(live, m_roomTemperature, m_roomHumidity);
         m_updated = QDateTime::currentDateTime();

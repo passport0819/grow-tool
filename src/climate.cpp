@@ -39,6 +39,24 @@ void Climate::setAirTemperature(double value) { set("airTemperature", m_air, std
 void Climate::setHumidity(double value) { set("humidity", m_humidity, std::clamp(value, 0.0, 100.0)); }
 void Climate::setLeafOffset(double value) { set("leafOffset", m_offset, std::clamp(value, -MaxOffset, MaxOffset)); }
 
+void Climate::setLeafOffsetDark(double value) {
+    std::optional<double> offset;
+    if (std::isfinite(value))
+        offset = std::clamp(value, -MaxOffset, MaxOffset);
+    if (m_offsetDark == offset)
+        return;
+    m_offsetDark = offset;
+    m_file.touch("leafOffsetDark");
+    emit inputChanged();
+}
+
+void Climate::setLampsOn(bool on) {
+    if (on == m_lampsOn)
+        return;
+    m_lampsOn = on;
+    emit inputChanged();
+}
+
 void Climate::setStage(int value) {
     value = std::clamp(value, 0, 2);
     if (value == m_stage)
@@ -59,7 +77,7 @@ void Climate::setFollowController(bool value) {
     emit followControllerChanged();
 }
 
-double Climate::leafVpd() const { return Vpd::leafVpd(m_air, m_humidity, m_offset); }
+double Climate::leafVpd() const { return Vpd::leafVpd(m_air, m_humidity, leafOffsetNow()); }
 double Climate::airVpd() const { return Vpd::airVpd(m_air, m_humidity); }
 int Climate::zone() const { return Vpd::zone(leafVpd(), m_stage); }
 
@@ -70,7 +88,7 @@ QVariantList Climate::bands() const {
 
 QVariantList Climate::idealHumidity() const {
     double low = 0, high = 0;
-    if (!Vpd::humidityFor(Vpd::bands(m_stage).ideal, m_air, m_offset, low, high))
+    if (!Vpd::humidityFor(Vpd::bands(m_stage).ideal, m_air, leafOffsetNow(), low, high))
         return {};
     return {low, high};
 }
@@ -83,7 +101,7 @@ QVariantMap Climate::toIdeal() const {
     const bool dry = vpd > ideal.high;
     QVariantMap way{{"off", vpd - (dry ? ideal.high : ideal.low)}};
     double low = 0, high = 0;
-    if (Vpd::humidityFor(ideal, m_air, m_offset, low, high)) {
+    if (Vpd::humidityFor(ideal, m_air, leafOffsetNow(), low, high)) {
         // Up to the driest ideal air or down to the most humid.
         const double change = dry ? std::ceil(low - m_humidity) : std::floor(high - m_humidity);
         way.insert("humidity", change);
@@ -92,12 +110,12 @@ QVariantMap Climate::toIdeal() const {
     return way;
 }
 
-double Climate::leafVpdAt(double airTemperature, double humidity) const {
-    return Vpd::leafVpd(airTemperature, humidity, m_offset);
+double Climate::leafVpdAt(double airTemperature, double humidity, int light) const {
+    return Vpd::leafVpd(airTemperature, humidity, leafOffsets().at(light));
 }
 
-int Climate::zoneAt(double airTemperature, double humidity) const {
-    return Vpd::zone(leafVpdAt(airTemperature, humidity), m_stage);
+int Climate::zoneAt(double airTemperature, double humidity, int light) const {
+    return Vpd::zone(leafVpdAt(airTemperature, humidity, light), m_stage);
 }
 
 int Climate::vpdAlarm(double airTemperature, double humidity) const {
@@ -112,7 +130,7 @@ int Climate::humidityAlarm(double airTemperature, double humidity) const {
         return -1;
     int level = Vpd::moldRisk(m_stage, airTemperature, humidity);
     double low = 0, high = 0;
-    if (Vpd::humidityFor(Vpd::bands(m_stage).ideal, airTemperature, m_offset, low, high) && (humidity < low || humidity > high))
+    if (Vpd::humidityFor(Vpd::bands(m_stage).ideal, airTemperature, leafOffsetNow(), low, high) && (humidity < low || humidity > high))
         level = std::max(level, 1);
     return level;
 }
@@ -149,7 +167,7 @@ QVariantMap Climate::dayNight(History *history, double hours, double from, doubl
     Days::Group all, on, off;
     if (hours > 0) {
         const qint64 to = now > 0 ? qint64(now) : QDateTime::currentMSecsSinceEpoch();
-        const Days::Day day = History::summarize(history->samples(), to - qint64(hours * 3.6e6), to + 1, m_offset, m_stage);
+        const Days::Day day = History::summarize(history->samples(), to - qint64(hours * 3.6e6), to + 1, leafOffsets(), m_stage);
         all = day.all;
         on = day.on;
         off = day.off;
@@ -303,7 +321,9 @@ int Climate::temperatureAlarm(double airTemperature, int light) const {
 }
 
 void Climate::apply(const QJsonObject &object) {
-    const double air = m_air, humidity = m_humidity, offset = m_offset;
+    const double air = m_air, humidity = m_humidity;
+    const Vpd::LeafOffsets offsets = leafOffsets();
+    const bool darkSet = leafOffsetDarkSet();
     const int stageBefore = m_stage;
     const bool follow = m_follow;
     const auto read = [&](const char *key, double &field, double low, double high) {
@@ -314,6 +334,11 @@ void Climate::apply(const QJsonObject &object) {
     read("airTemperature", m_air, MinAir, MaxAir);
     read("humidity", m_humidity, 0, 100);
     read("leafOffset", m_offset, -MaxOffset, MaxOffset);
+    if (!m_file.changedHere("leafOffsetDark")) {
+        m_offsetDark.reset();
+        if (const QJsonValue dark = object.value("leafOffsetDark"); dark.isDouble())
+            m_offsetDark = std::clamp(dark.toDouble(), -MaxOffset, MaxOffset);
+    }
     if (!m_file.changedHere("stage") && object.value("stage").isDouble())
         m_stage = std::clamp(object.value("stage").toInt(), 0, 2);
     if (!m_file.changedHere("followController"))
@@ -347,7 +372,7 @@ void Climate::apply(const QJsonObject &object) {
         m_bloomInWeeks = object.value("bloomInWeeks").toBool(true);
     if (bloomBefore != bloom() || !(strainsBefore == m_strains))
         emit bloomChanged();
-    if (air != m_air || humidity != m_humidity || offset != m_offset || stageBefore != m_stage)
+    if (air != m_air || humidity != m_humidity || offsets != leafOffsets() || darkSet != leafOffsetDarkSet() || stageBefore != m_stage)
         emit inputChanged();
     if (follow != m_follow)
         emit followControllerChanged();
@@ -367,6 +392,8 @@ bool Climate::write(int waitMs) {
             strains.append(QJsonObject{{"name", strain.name}, {"minDays", strain.min}, {"maxDays", strain.max}});
         return QJsonObject{{"airTemperature", m_air}, {"humidity", m_humidity},
                            {"leafOffset", m_offset}, {"stage", m_stage},
+                           // null: as with the lamps on.
+                           {"leafOffsetDark", m_offsetDark ? QJsonValue(*m_offsetDark) : QJsonValue()},
                            {"followController", m_follow}, {"growStart", growStart()},
                            {"bloomStart", bloomStart()}, {"strains", strains},
                            {"bloomInWeeks", m_bloomInWeeks}};

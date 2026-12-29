@@ -123,6 +123,13 @@ void TentCheck::finish() {
     const qint64 told = m_rows.isEmpty() ? 0 : m_rows.last().time + FreshMs;   // up to then
 
     const QJsonObject soilBefore = before.value("soil").toObject();
+    // A battery has no history either. What the look before found the same
+    // counts for the whole half hour; a state found only now counts once.
+    const QJsonObject batteryBefore = before.value("battery").toObject();
+    QMap<int, int> lastingBattery;
+    for (auto it = r.soilBattery.cbegin(); it != r.soilBattery.cend(); ++it)
+        if (kept(batteryBefore.value(QString::number(it.key())), now, now, SoilKeptMs) == it.value())
+            lastingBattery.insert(it.key(), it.value());
     QList<QPair<qint64, Alerts::Reading>> past;
     for (int i = Alerts::ChecksMissing - 1; i > 0; --i) {
         const qint64 time = now - i * History::SpacingMs;
@@ -152,6 +159,7 @@ void TentCheck::finish() {
             else if (missingSince > 0 && missingSince <= time)
                 then.temperature = then.humidity = qQNaN();
         }
+        then.soilBattery = lastingBattery;
         then.soil.clear();
         for (auto it = r.soil.cbegin(); it != r.soil.cend(); ++it)
             if (const double moisture = kept(soilBefore.value(QString::number(it.key())), time, now, SoilKeptMs); std::isfinite(moisture))
@@ -171,6 +179,12 @@ void TentCheck::finish() {
         for (auto it = r.soil.cbegin(); it != r.soil.cend(); ++it)
             soil.insert(QString::number(it.key()), QJsonArray{double(now), it.value()});
         after.insert("soil", soil);
+    }
+    if (!r.soilBattery.isEmpty()) {
+        QJsonObject battery;
+        for (auto it = r.soilBattery.cbegin(); it != r.soilBattery.cend(); ++it)
+            battery.insert(QString::number(it.key()), QJsonArray{double(now), it.value()});
+        after.insert("battery", battery);
     }
     QJsonArray looks;
     for (const QJsonValue &look : before.value("looks").toArray())

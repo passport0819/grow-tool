@@ -11,11 +11,13 @@
 #include "settingsfile.h"
 
 // Tells the user when something in the tent needs a look: too warm, too cold
-// or too humid, no readings any more, or soil that is dry enough to water.
+// or too humid, no readings any more, soil that is dry enough to water, or a
+// soil sensor whose battery is low.
 // check() is called every five minutes by the process that records.
 class Alerts : public QObject {
     Q_OBJECT
-    // Notices about the air and missing readings; the soil has its own values.
+    // Notices about the air, missing readings and sensor batteries; the soil
+    // has its own values, and a pot with one also tells of its battery.
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY changed)
     Q_PROPERTY(double tooWarm READ tooWarm WRITE setTooWarm NOTIFY changed)    // °C
     Q_PROPERTY(double tooCold READ tooCold WRITE setTooCold NOTIFY changed)    // °C
@@ -46,6 +48,7 @@ public:
         // Whether a silent soil sensor is worth a notice; not on the phone,
         // which hears them at home only.
         bool soilExpected = true;
+        QMap<int, int> soilBattery;      // channel → EcowittApi::Battery, only fresh and known
     };
     // Shows a notice; false when it could not be shown (tried again). key
     // names what it is about ("warm", "soil:1", …): two pots that are dry have
@@ -62,6 +65,8 @@ public:
     static constexpr int ChecksMissing = 6;  // about half an hour
     // While it stays that way, once a day.
     static constexpr qint64 AgainMs = 24LL * 3600 * 1000;
+    // A low battery lasts for weeks: once a week is enough.
+    static constexpr qint64 BatteryAgainMs = 7 * AgainMs;
 
     // settingsPath: empty for ~/.config/calmag/alerts.json. statePath: the
     // notices sent, so a restart does not repeat them; empty for
@@ -121,7 +126,7 @@ private:
     };
     // One condition: on now, over (the value is safely back), or in between.
     void see(const QString &key, bool on, bool over, int checks, qint64 now,
-             const QString &title, const QString &body, bool urgent);
+             const QString &title, const QString &body, bool urgent, qint64 again = AgainMs);
     void apply(const QJsonObject &object);
     void set(const char *key, double &field, double value, double low, double high);
     // The notices sent, as the file has them: key → when.

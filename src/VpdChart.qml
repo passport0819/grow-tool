@@ -62,7 +62,7 @@ Item {
         anchors.fill: parent
         // Repaints only when the zones (stage, leaf offset), the theme or the
         // size change, not on every temperature or humidity step.
-        property string key: [climate.stage, climate.leafOffset, theme.accent, theme.foreground, root.width].join("|")
+        property string key: [climate.stage, climate.leafOffsetNow, theme.accent, theme.foreground, root.width].join("|")
         onKeyChanged: requestPaint()
         onPaint: {
             const ctx = getContext("2d")
@@ -195,8 +195,8 @@ Item {
         // Same whole-pixel edges as the drawn cells, so a click takes the cell it lands on.
         readonly property int column: root.cellAt(Math.floor(mouseX), root.axisLeft, root.cellWidth, root.columns)
         readonly property int row: root.cellAt(Math.floor(mouseY), root.axisTop, root.cellHeight, root.rows)
-        // Reading leafOffset makes the text follow a new leaf offset too.
-        readonly property string values: (climate.leafOffset, root.cellTemp(row) + " °C · " + root.cellHumidity(column) + " % · "
+        // Reading leafOffsetNow makes the text follow a new leaf offset too.
+        readonly property string values: (climate.leafOffsetNow, root.cellTemp(row) + " °C · " + root.cellHumidity(column) + " % · "
                                           + win.fmt(climate.leafVpdAt(root.cellTemp(row), root.cellHumidity(column)), 2) + " kPa")
         // A finger is on the chart, or was until a moment ago.
         property bool reading: false

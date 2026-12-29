@@ -88,7 +88,8 @@ ScrollView {
                         Heading { text: qsTr("CHART") }
                         PlainLabel {
                             text: qsTr("%1, leaf %2 °C").arg(page.stageNames[climate.stage])
-                                                        .arg((climate.leafOffset > 0 ? "+" : "") + win.fmt(climate.leafOffset, 1))
+                                                        .arg((climate.leafOffsetNow > 0 ? "+" : "") + win.fmt(climate.leafOffsetNow, 1))
+                                  + (climate.leafOffsetDarkSet ? ", " + (climate.lampsOn ? qsTr("lamps on") : qsTr("lamps off")) : "")
                             color: theme.muted
                             font.pixelSize: 12
                         }
@@ -234,14 +235,16 @@ ScrollView {
                         onMoved: value => page.setHumidity(value)
                     }
 
-                    NumberField {
+                    // Which offset counts; with the controller the lamps say it.
+                    StageChips {
+                        objectName: "vpdLamps"
+                        visible: !page.live && climate.leafOffsetDarkSet
                         Layout.fillWidth: true
-                        label: qsTr("Leaf temperature vs. air")
-                        unit: "°C"
-                        value: climate.leafOffset
-                        decimals: 1
-                        onEdited: value => climate.leafOffset = Math.max(-10, Math.min(10, value))
+                        names: [qsTr("Lamps on"), qsTr("Lamps off")]
+                        current: climate.lampsOn ? 0 : 1
+                        onPicked: index => climate.lampsOn = index === 0
                     }
+                    LeafOffsets { Layout.fillWidth: true }
                 }
             }
 
@@ -327,7 +330,7 @@ ScrollView {
                         PlainLabel { text: qsTr("Leaf temperature"); color: theme.muted; font.pixelSize: 12; Layout.fillWidth: true }
                         PlainLabel { text: qsTr("Air VPD"); color: theme.muted; font.pixelSize: 12; Layout.fillWidth: true }
                         PlainLabel { text: qsTr("Dew point"); color: theme.muted; font.pixelSize: 12; Layout.fillWidth: true }
-                        PlainLabel { text: win.fmt(climate.airTemperature + climate.leafOffset, 1) + " °C"; font.weight: Font.Medium }
+                        PlainLabel { text: win.fmt(climate.airTemperature + climate.leafOffsetNow, 1) + " °C"; font.weight: Font.Medium }
                         PlainLabel { text: win.fmt(climate.airVpd, 2) + " kPa"; font.weight: Font.Medium }
                         PlainLabel { text: isFinite(climate.dewPoint) ? win.fmt(climate.dewPoint, 1) + " °C" : "–"; font.weight: Font.Medium }
                     }
@@ -339,7 +342,7 @@ ScrollView {
                         color: theme.muted
                         font.pixelSize: 12
                         text: qsTr("The leaves are %1 °C above the dew point.")
-                                  .arg(win.fmt(climate.airTemperature + climate.leafOffset - climate.dewPoint, 1))
+                                  .arg(win.fmt(climate.airTemperature + climate.leafOffsetNow - climate.dewPoint, 1))
                     }
                 }
             }
@@ -353,7 +356,7 @@ ScrollView {
                         objectName: "vpdSources"
                         lines: [
                     qsTr("How strongly the air pulls water out of the leaves, from air temperature, humidity and leaf temperature."),
-                    qsTr("Leaves are usually a little cooler than the air. Measure them with an infrared thermometer and enter the difference under “Leaf temperature vs. air”."),
+                    qsTr("Leaves are often a little cooler than the air, under strong light sometimes warmer. Measure them with an infrared thermometer, with the lamps on and off, and enter the differences under “Leaf vs. air”."),
                     qsTr("Formula and bands from the Pulse Grow spreadsheet “VPD Chart Maker and Calculator” (<a href=\"https://pulsegrow.com/blog/vpd\">pulsegrow.com/blog/vpd</a>): saturation pressure 0.61078 · e^(17.2694 · T / (T + 237.3)) kPa, leaf VPD = saturation at leaf temperature − saturation at air temperature × humidity."),
                     qsTr("The spreadsheet's single-value calculator uses 238.3 instead of 237.3 and shows slightly less (about 0.006 kPa at 25 °C, up to 0.09 kPa at 45 °C in dry air); this page follows its chart."),
                     qsTr("The bands per growth stage are Pulse Grow's, a manufacturer of grow-room sensors. No study found tested which VPD is best, but the ideal bands lie where studies grew cannabis (VPD of the air): cuttings 0.6 to 0.7 kPa (<a href=\"https://doi.org/10.1016/j.scienta.2023.112614\">Sae-Tang 2024</a>), growth 0.9 to 1.4 (<a href=\"https://pmc.ncbi.nlm.nih.gov/articles/PMC11190854\">Collado 2024</a>, <a href=\"https://pmc.ncbi.nlm.nih.gov/articles/PMC10857075\">Ahrens 2024</a>, <a href=\"https://pmc.ncbi.nlm.nih.gov/articles/PMC3550580\">Chandra 2011</a>), flowering 1.2 to 1.5, in one study 2.0 by day (<a href=\"https://pmc.ncbi.nlm.nih.gov/articles/PMC7987162\">Westmoreland 2021</a>, <a href=\"https://pmc.ncbi.nlm.nih.gov/articles/PMC8144505\">Rodriguez-Morrison 2021</a>, <a href=\"https://pmc.ncbi.nlm.nih.gov/articles/PMC9551646\">Llewellyn 2022</a>)."),
