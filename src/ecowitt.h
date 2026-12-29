@@ -25,6 +25,15 @@ struct Soil {
 
 bool parseSoil(const QJsonObject &live, QList<Soil> &out);
 
+// How a WH51's battery stands. Gateways count in two ways: a flag (0 normal,
+// 1 low), as Ecowitt describes it, or bars from 0 to 5, as newer firmware
+// does (ecowitt_local, issues 174 and 290, read on 2026-12-29). So 1 is low
+// either way. 0 is taken as normal until the gateway is known to count bars
+// (bars), then as empty. Two bars are neither good nor low: such a sensor was
+// seen going back and forth between one and two.
+enum Battery { BatteryUnknown = 0, BatteryLow = 1, BatteryFair = 2, BatteryGood = 3 };
+Battery batteryState(const QString &reported, bool bars = false);
+
 // The gateway's own temperature (°C, converted from °F when reported so) and
 // humidity (%), from "wh25": [{"intemp": "22.5", "unit": "C", "inhumi": "52%"}].
 // NaN for what is missing.
@@ -41,7 +50,7 @@ class Ecowitt : public QObject {
     Q_PROPERTY(int status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString message READ message NOTIFY statusChanged)
     Q_PROPERTY(bool searching READ searching NOTIFY searchingChanged)
-    // [{channel, name, moisture, battery}]
+    // [{channel, name, moisture, battery, batteryState (EcowittApi::Battery)}]
     Q_PROPERTY(QVariantList channels READ channels NOTIFY channelsChanged)
     Q_PROPERTY(QDateTime updated READ updated NOTIFY channelsChanged)
     // The gateway's own sensor, where it stands (room air), NaN when unknown.
@@ -67,6 +76,12 @@ public:
     double roomHumidity() const { return m_roomHumidity; }
 
     void setPollInterval(int msec);
+    // Does not write the settings file, for a look from the background.
+    void setReadOnly(bool on) { m_readOnly = on; }
+    // The gateway that was seen counting batteries in bars, empty without any.
+    // One look alone cannot always tell; what an earlier one saw is handed in.
+    QString barsHost() const { return m_barsHost; }
+    void setBarsHost(const QString &host);
 
     Q_INVOKABLE void refresh();
     // Takes an address the search found; the one already set is asked anew.
@@ -91,9 +106,10 @@ private:
     void forgetReadings();
     // quiet: without "Asking …" while a failed gateway is tried again.
     void fetch(bool quiet);
-    // Reads the address from the settings file; with onlyIfChanged, only
-    // when the file changed since the last read or write (another process,
-    // the window or the background recorder, saved a new address).
+    // Reads the address, and whose bars are known, from the settings file;
+    // with onlyIfChanged, only when the file changed since the last read or
+    // write (another process, the window or the background recorder, saved a
+    // new address).
     void readSettings(bool onlyIfChanged);
 
     QString m_path;
@@ -108,6 +124,8 @@ private:
     QDateTime m_updated;
     double m_roomTemperature = qQNaN();
     double m_roomHumidity = qQNaN();
+    QString m_barsHost;   // see barsHost()
+    bool m_readOnly = false;
     QDateTime m_fileTime;
     qint64 m_fileSize = -1;
 };

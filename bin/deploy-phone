@@ -146,4 +146,5 @@ else
 fi
 ! a shell run-as $PKG true </dev/null >/dev/null 2>&1 || fail "the app's files are open to USB debugging"
 echo "installed $(a shell dumpsys package $PKG </dev/null | sed -n 's/.*versionName=//p' | head -1)"
-echo "open it on the phone"
+# Closing the app also took its looks for the notices off Android's list.
+echo "open it on the phone; until then it does not look for notices"

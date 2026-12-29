@@ -45,11 +45,26 @@ bool recorderRunning();
 void setRecorder(QObject *context, bool on, std::function<void(bool ok)> done);
 
 
-// Shows a notice outside the app's window: a desktop notification (none
-// on Android yet). key tells notices apart; a new one with the same
+// Shows a notice outside the app's window: a desktop notification, or one of
+// Android's. key tells notices apart; a new one with the same
 // key replaces the old. Returns whether it went out.
 bool notify(const QString &title, const QString &body, bool urgent, const QString &key = {});
 
+// What Android wants to be asked for before the phone can tell of the tent;
+// the desktop has no such questions, everything is allowed there.
+bool noticesAllowed();
+// Android asks the user once, with the first call while the app is on screen.
+// The two kinds of notices go by these names in Android's settings.
+void askForNotices(const QString &tent, const QString &water);
+void openNoticeSettings();
+// Whether the looks in the background may go on while the phone lies still.
+bool runsUnrestricted();
+void askToRunUnrestricted();
+// Whether to look at the tent about every quarter of an hour from now on, in
+// a process that begins with --check (returns whether the system does so),
+// and that such a look is over.
+bool lookInBackground(bool on);
+void lookDone();
 
 // Puts the app behind other apps without quitting it, as the back gesture
 // does in other Android apps. Nothing on Linux.

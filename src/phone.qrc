@@ -14,6 +14,7 @@
         <file alias="icons/setup.svg">icons/setup.svg</file>
         <file alias="VpdPage.qml">VpdPage.qml</file>
         <file alias="VpdChart.qml">VpdChart.qml</file>
+        <file alias="VpdScale.qml">VpdScale.qml</file>
         <file alias="MixerPage.qml">MixerPage.qml</file>
         <file alias="TargetSlider.qml">TargetSlider.qml</file>
         <file alias="WishSlider.qml">WishSlider.qml</file>
@@ -27,8 +28,10 @@
         <file alias="MetricChips.qml">MetricChips.qml</file>
         <file alias="StageChips.qml">StageChips.qml</file>
         <file alias="SoilRow.qml">SoilRow.qml</file>
+        <file alias="NoticesCard.qml">NoticesCard.qml</file>
         <file alias="GrowCard.qml">GrowCard.qml</file>
         <file alias="ConnectionsCard.qml">ConnectionsCard.qml</file>
+        <file alias="LeafOffsets.qml">LeafOffsets.qml</file>
         <file alias="NumberField.qml">NumberField.qml</file>
         <file alias="DateField.qml">DateField.qml</file>
         <file alias="CardPanel.qml">CardPanel.qml</file>

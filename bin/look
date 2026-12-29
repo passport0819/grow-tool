@@ -3,6 +3,7 @@
 # bin/look <folder> [width] [height]; height 0 shows the pages at full length.
 # CALMAG_TEST_LANGUAGE=de, CALMAG_TEST_COLORS=<colors.toml> and
 # CALMAG_LOOK_PHONE=1 draws the phone's pages (412 wide is a common phone).
+# CALMAG_LOOK_AIR=<°C>,<%> is the air right now, for a value out of range.
 # CALMAG_TEST_FONT=<family> and CALMAG_LOOK_STATE=new|growth change what is shown.
 set -eu
 

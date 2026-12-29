@@ -9,6 +9,12 @@
          the shared storage, which nothing here uses. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- For the notices about the tent: to show them, to go on looking after
+         the phone was restarted, and to ask the user whether the looks may
+         go on while the phone lies still. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <supports-screens
         android:anyDensity="true"
         android:largeScreens="true"
@@ -50,5 +56,27 @@
                 android:name="android.app.background_running"
                 android:value="false" />
         </activity>
+        <!-- A look at the tent about every quarter of an hour, in a process
+             of its own that ends with it (CheckJob.java). -->
+        <service
+            android:name="org.omarchy.calmag.CheckJob"
+            android:process=":check"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="true" />
+        <service
+            android:name="org.omarchy.calmag.CheckService"
+            android:process=":check"
+            android:exported="false">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="-- %%INSERT_APP_LIB_NAME%% --" />
+            <meta-data
+                android:name="android.app.arguments"
+                android:value="--check" />
+            <!-- Never on screen, and yet its event loop has to run. -->
+            <meta-data
+                android:name="android.app.background_running"
+                android:value="true" />
+        </service>
     </application>
 </manifest>

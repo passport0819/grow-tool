@@ -477,7 +477,7 @@ void AcInfinity::loadHistory(qint64 from, qint64 to, const HistoryHandler &handl
     QString id;
     QSet<int> ports;   // with a device, as the live recording keeps them
     const int tent = tentDevice();
-    if (tent >= 0 && m_devices[tent].online && std::isfinite(m_devices[tent].temperature)) {
+    if (tent >= 0 && (m_airOnly || (m_devices[tent].online && std::isfinite(m_devices[tent].temperature)))) {
         id = m_devices[tent].id;
         for (const Port &p : std::as_const(m_devices[tent].ports))
             if (p.online)
@@ -650,16 +650,20 @@ void AcInfinity::login(const QString &email, const QString &password, bool remem
         m_account = email;
         // m_retriedLogin stays set until a refresh succeeds: a token that is
         // refused again right after a fresh sign-in must not start a loop.
+        // The account goes first: a renewal of the one before, under way in
+        // another process, then sees that it has changed.
+        bool kept = true;
+        if (remember) {
+            kept = m_secrets->write(KeyEmail, email);
+            kept = m_secrets->write(KeyPassword, password) && kept;
+        }
         bool saved = m_secrets->write(KeyToken, token);
         m_keyringKept = saved;
+        saved = saved && kept;
         if (!remember && m_secrets->read(KeyEmail) != email) {   // just now, between the look and the write
             m_secrets->remove(KeyToken);
             signOutHere();
             return;
-        }
-        if (remember) {
-            saved = m_secrets->write(KeyEmail, email) && saved;
-            saved = m_secrets->write(KeyPassword, password) && saved;
         }
         setStatus(Connected, saved ? QString()
                                    : tr("Signed in, but the keyring did not keep the login; next start asks again."));
@@ -699,6 +703,22 @@ void AcInfinity::refresh() {
         // The window and the background recorder share the keyring.
         const QString stored = m_secrets->read(KeyToken);
         if (stored.isEmpty()) {
+            // Signing out takes the e-mail away first. Where that is still
+            // there only the token is gone: another process renewed the login
+            // just as it changed. Sign in anew, once.
+            const QString email = m_secrets->read(KeyEmail), password = m_secrets->read(KeyPassword);
+            if (!m_retriedLogin && !email.isEmpty() && !password.isEmpty()) {
+                m_retriedLogin = true;
+                ++m_session;
+                m_portBusy.clear();
+                m_portQueued.clear();
+                if (email != m_account)
+                    forgetDevices();
+                login(email, password, false);
+                return;
+            }
+            if (m_retriedLogin && m_pending > 0)   // that one is on its way
+                return;
             signOutHere();
             return;
         }
@@ -749,7 +769,8 @@ void AcInfinity::refresh() {
         m_updated = QDateTime::currentDateTime();
         setStatus(Connected, m_status == Connected ? m_message : QString());
         publish();
-        loadPortSettings();
+        if (!m_airOnly)
+            loadPortSettings();
     });
 }
 

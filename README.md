@@ -44,7 +44,9 @@ changed.
 The leaf vapour pressure deficit from air temperature, humidity and the leaf's
 difference to the air, rebuilt from the Pulse Grow "VPD Chart Maker and
 Calculator" spreadsheet: the same formula as its chart tab and the same bands
-per growth stage (cuttings, vegetative, flowering). It shows the humidity range
+per growth stage (cuttings, vegetative, flowering). A scale shows on which side
+of the ideal band the value is, how far, and by how much the humidity would have
+to change; where more of it would bring mould it says cooler instead. It shows the humidity range
 that is ideal at the current temperature and a chart of 10–45 °C against
 0–100 % humidity, shaded by zone; a click on the chart takes its values. On the
 phone a finger on the chart reads them wherever it goes, and a tap takes them.
@@ -57,6 +59,12 @@ grey mould (Botrytis): from 80 % humidity at 10–29 °C (University of Kentucky
 fact sheet PPFS-GEN-19), and in flowering above 50 % (Oregon State and Utah
 State extension). With an AC Infinity controller connected, the page can
 follow the controller's air values.
+
+The leaf's difference to the air can be entered for the lamps on and for the
+lamps off, as leaves in the dark usually lie closer to the air; while the second
+is not entered the first counts for both. The tent, the history, the days and the
+tables take the one for the lamps at that time. Day lines written before stay
+as they are.
 
 ## Light
 
@@ -167,7 +175,8 @@ Live readings from the grow room:
   (15 °C) or too humid (80 %) for about a quarter of an hour, and when the
   controller is offline or sends no readings for about half an hour; again
   after a day while it lasts. The limits can be changed. Each soil sensor can
-  have its own limit below which the app reminds you to water. Notices need the
+  have its own limit below which the app reminds you to water. A soil sensor
+  whose battery the gateway calls low is named once a week. Notices need the
   window open or the recorder service running.
 - **Tables**: "Save as tables (CSV)" on the Setup page writes the samples and the days to the
   downloads folder and never replaces a file there.
@@ -218,10 +227,22 @@ arm64), from the same code as the desktop's pages: the air, the lamps, the
 devices and the pots now, the history, the leaf VPD and the watering mixer. It
 only reads: whatever would change the
 controller is refused before it is sent, so it cannot get in the way of the
-computer that carries out the plan. Nothing of it runs while it is not on
-screen; what it missed it gets from the AC Infinity cloud when it is opened.
+computer that carries out the plan. While it is not on screen nothing of it
+runs but the short look for the notices; what it missed it gets from the AC
+Infinity cloud when it is opened.
 Soil moisture comes from the gateway in the home network only, and its history
 only grows while the app is open there. No photos, no plan.
+
+It has notices of its own, each with a switch: too warm, too cold, too humid,
+controller unreachable, time to water (at home only). A pot with a limit also
+tells of a low sensor battery, after two looks at home. About every quarter of an
+hour Android starts it for a few seconds without a window, with no lasting
+symbol in the status bar. If something is off then, the look asks the cloud for
+the minutes before, so that one look is enough to tell what lasts from a door
+left open. Android asks once whether the app may show notices. To save power it
+may put the looks off for hours while the phone lies still; the Setup page can
+ask Android not to, and says when the last look was and how long the longest
+pause.
 
 ```sh
 bin/build-phone --open       # needs ~/Android: NDK r30, platform 37, Qt 6.12.1 for
@@ -231,7 +252,8 @@ PHONE=<serial> bin/deploy-phone --settings   # the first time; copies the stage,
                                              # strains, leaf offset, lamp levels, limits, the
                                              # gateway's address, water and salts, and the history
 bin/deploy-phone --water     # copies the watering page's values only (needs both builds)
-bin/deploy-phone             # later versions
+bin/deploy-phone             # later versions; open the app afterwards,
+                             # until then there are no notices
 CALMAG_LOOK_PHONE=1 bin/look pics 412 830    # pictures of its pages
 ```
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(calmag VERSION 0.17.1 LANGUAGES CXX)
+project(calmag VERSION 0.19.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,6 +25,7 @@ add_library(calmag_core STATIC
     src/mix.cpp src/mix.h
     src/mixer.cpp src/mixer.h
     src/net.h
+    src/notices.cpp src/notices.h
     src/phone.h
     src/photos.cpp src/photos.h
     src/plan.cpp src/plan.h
@@ -33,6 +34,7 @@ add_library(calmag_core STATIC
     src/recording.h
     src/secretstore.h
     src/settingsfile.cpp src/settingsfile.h
+    src/tentcheck.cpp src/tentcheck.h
     src/theme.cpp src/theme.h
     src/translator.cpp src/translator.h
     src/vpd.cpp src/vpd.h
@@ -96,6 +98,9 @@ if(ANDROID)
     else()
         set(DEBUGGABLE false)
     endif()
+    # QAndroidService, which the look in the background runs in, is no public part of Qt.
+    find_package(Qt6 REQUIRED COMPONENTS CorePrivate)
+    target_link_libraries(growtool PRIVATE Qt6::CorePrivate)
     # An app is a library here, which would keep and show all of
     # calmag_core. Only what the phone uses stays: nothing of the photos or
     # the plan's hold on the controller.
@@ -118,6 +123,9 @@ else()
         qt_add_executable(grow_tests tests/grow_tests.cpp tests/fakecloud.h tests/fakeserver.h src/resources.qrc)
         target_link_libraries(grow_tests PRIVATE calmag_core Qt6::Test)
         add_test(NAME grow_tests COMMAND grow_tests)
+        qt_add_executable(check_tests tests/check_tests.cpp tests/fakecloud.h tests/fakeserver.h)
+        target_link_libraries(check_tests PRIVATE calmag_core Qt6::Test)
+        add_test(NAME check_tests COMMAND check_tests)
         qt_add_executable(drive_tests tests/drive_tests.cpp tests/fakecloud.h tests/fakeserver.h)
         target_link_libraries(drive_tests PRIVATE calmag_core Qt6::Test)
         add_test(NAME drive_tests COMMAND drive_tests)

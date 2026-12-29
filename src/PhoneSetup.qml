@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// What is set once: the connections, the stage and the days, the leaf offset.
+// What is set once: the connections, the stage and the days, the leaf offsets.
 Flickable {
     id: page
     contentHeight: column.implicitHeight + 32
@@ -17,19 +17,11 @@ Flickable {
         TapHandler { onTapped: win.endTyping() }
 
         ConnectionsCard {}
+        NoticesCard {}
         GrowCard {}
         CardPanel {
             spacing: 8
-            NumberField {
-                objectName: "leafOffset"
-                Layout.fillWidth: true
-                label: qsTr("Leaf temperature vs. air")
-                unit: "°C"
-                unitWidth: 24
-                decimals: 1
-                value: climate.leafOffset
-                onEdited: value => climate.leafOffset = Math.max(-10, Math.min(10, value))
-            }
+            LeafOffsets { Layout.fillWidth: true }
             SmallText { text: qsTr("The leaf VPD is worked out with it.") }
         }
         SmallText { text: qsTr("What is set here counts on this phone only; the computer has its own values.") }

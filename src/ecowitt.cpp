@@ -56,6 +56,14 @@ bool parseSoil(const QJsonObject &live, QList<Soil> &out) {
     return true;
 }
 
+Battery batteryState(const QString &reported, bool bars) {
+    bool ok = false;
+    const int value = reported.trimmed().toInt(&ok);
+    if (!ok || value < 0 || value > 5)
+        return BatteryUnknown;
+    return value == 1 || (value == 0 && bars) ? BatteryLow : value == 2 ? BatteryFair : BatteryGood;
+}
+
 void parseRoom(const QJsonObject &live, double &temperature, double &humidity) {
     temperature = qQNaN();
     humidity = qQNaN();
@@ -102,13 +110,16 @@ void Ecowitt::readSettings(bool onlyIfChanged) {
         return;
     m_fileTime = time;
     m_fileSize = size;
-    QString host;
+    QJsonObject saved;
     QFile file(m_path);
     if (file.open(QIODevice::ReadOnly))
-        host = QJsonDocument::fromJson(file.readAll()).object().value("ecowittHost").toString().trimmed();
-    if (host == m_host)
-        return;
+        saved = QJsonDocument::fromJson(file.readAll()).object();
+    const QString host = saved.value("ecowittHost").toString().trimmed();
+    const bool same = host == m_host;
     m_host = host;
+    setBarsHost(saved.value("ecowittBars").toString());
+    if (same)
+        return;
     if (onlyIfChanged) {
         emit hostChanged();
         forgetReadings();
@@ -152,6 +163,11 @@ void Ecowitt::setHost(const QString &host) {
         refresh();
 }
 
+void Ecowitt::setBarsHost(const QString &host) {
+    if (!host.isEmpty() && m_barsHost != m_host)   // what is known of this one stays
+        m_barsHost = host;
+}
+
 void Ecowitt::useFound(const QString &host) {
     if (host.trimmed() == m_host)
         refresh();
@@ -167,12 +183,17 @@ void Ecowitt::forgetReadings() {
 }
 
 void Ecowitt::save() {
+    if (m_readOnly)
+        return;
     QJsonObject object;
     QFile file(m_path);
     if (file.open(QIODevice::ReadOnly))
         object = QJsonDocument::fromJson(file.readAll()).object();
     file.close();
+    setBarsHost(object.value("ecowittBars").toString());   // another process may know more
     object.insert("ecowittHost", m_host);
+    if (!m_barsHost.isEmpty())
+        object.insert("ecowittBars", m_barsHost);
     QDir().mkpath(QFileInfo(m_path).absolutePath());
     QSaveFile out(m_path);
     if (out.open(QIODevice::WriteOnly)) {
@@ -222,10 +243,19 @@ void Ecowitt::fetch(bool quiet) {
             setStatus(Failed, tr("%1 answers, but not like an Ecowitt gateway.").arg(m_host));
             return;
         }
+        // A flag is never more than 1. Kept, as later answers may not show it.
+        if (m_barsHost != m_host
+            && std::any_of(soil.cbegin(), soil.cend(), [](const Soil &s) { return s.battery.trimmed().toInt() > 1; })) {
+            readSettings(true);
+            if (asked != m_host)   // another process has just saved another gateway
+                return;
+            m_barsHost = m_host;
+            save();
+        }
         QVariantList list;
         for (const Soil &s : soil)
             list << QVariantMap{{"channel", s.channel}, {"name", s.name}, {"moisture", s.moisture},
-                                {"battery", s.battery}};
+                                {"battery", s.battery}, {"batteryState", int(batteryState(s.battery, m_barsHost == m_host))}};
         m_channels = list;
         parseRoom(live, m_roomTemperature, m_roomHumidity);
         m_updated = QDateTime::currentDateTime();

@@ -178,7 +178,7 @@ bool History::updateDays(qint64 now) {
         const bool justEnded = now - end < DayMs + DayMs / 2;
         const int stage = known && old->stage >= 0 && !(ahead && justEnded) ? old->stage
                         : justEnded ? m_context.stage : -1;
-        Days::Day day = summarize(m_samples, Days::startOf(date), end, m_context.leafOffset, stage);
+        Days::Day day = summarize(m_samples, Days::startOf(date), end, m_context.leafOffsets, stage);
         if (day.isEmpty() || (known && !day.knowsMoreThan(*old) && !(ahead && day.airHours >= MinDayHours)))
             continue;
         if (known)
@@ -228,7 +228,7 @@ QList<Days::Day> History::daysSince(qint64 from, qint64 now) const {
     for (const Days::Day &day : m_days)
         if (day.date < today && (from <= 0 || day.date >= first))
             out << day;
-    const Days::Day soFar = summarize(m_samples, Days::startOf(today), now + 1, m_context.leafOffset, m_context.stage);
+    const Days::Day soFar = summarize(m_samples, Days::startOf(today), now + 1, m_context.leafOffsets, m_context.stage);
     if (!soFar.isEmpty())
         out << soFar;
     return out;
@@ -289,7 +289,7 @@ QVariantMap History::calendar(const QString &from, const QString &to, double now
 
 void History::setDayContext(const DayContext &context) {
     // The VPD of the readings and of today is worked out with it.
-    const bool other = context.leafOffset != m_context.leafOffset;
+    const bool other = context.leafOffsets != m_context.leafOffsets;
     m_context = context;
     if (other)
         emit changed();
@@ -324,7 +324,7 @@ QVariantMap History::at(double time, double now) const {
             best = &s;
     if (best) {
         for (const char *key : {"temperature", "humidity", "vpd"})
-            if (const double v = value(*best, QLatin1String(key), m_context.leafOffset); std::isfinite(v))
+            if (const double v = value(*best, QLatin1String(key), m_context.leafOffsets); std::isfinite(v))
                 out.insert(QLatin1String(key), v);
         if (const double level = lampLevel(*best); std::isfinite(level))
             out.insert("light", level);
@@ -430,7 +430,7 @@ bool History::importDay(const QDate &date, QList<Sample> samples) {
         return false;
     std::sort(samples.begin(), samples.end(), [](const Sample &a, const Sample &b) { return a.time < b.time; });
     const auto old = m_days.constFind(date);
-    Days::Day day = summarize(samples, Days::startOf(date), Days::startOf(date.addDays(1)), m_context.leafOffset,
+    Days::Day day = summarize(samples, Days::startOf(date), Days::startOf(date.addDays(1)), m_context.leafOffsets,
                               old != m_days.constEnd() ? old->stage : -1);
     if (day.isEmpty() || (old != m_days.constEnd() && !day.knowsMoreThan(*old)))
         return false;
@@ -640,14 +640,14 @@ double History::lampLevel(const Sample &s) {
     return level;
 }
 
-double History::value(const Sample &s, const QString &metric, double leafOffset) {
+double History::value(const Sample &s, const QString &metric, const Vpd::LeafOffsets &leafOffsets) {
     if (metric == "temperature")
         return s.temperature;
     if (metric == "humidity")
         return s.humidity;
     if (metric == "vpd")
         return std::isfinite(s.temperature) && std::isfinite(s.humidity)
-                   ? Vpd::leafVpd(s.temperature, s.humidity, leafOffset) : qQNaN();
+                   ? Vpd::leafVpd(s.temperature, s.humidity, leafOffsets.at(lit(s))) : qQNaN();
     if (metric == "roomTemperature")
         return s.roomTemperature;
     if (metric == "roomHumidity")
@@ -664,8 +664,8 @@ double History::value(const Sample &s, const QString &metric, double leafOffset)
     return qQNaN();
 }
 
-QVariantMap History::stats(const QString &metric, double hours, double leafOffset, qint64 now) const {
-    return stats([&](const Sample &s) { return value(s, metric, leafOffset); }, hours, now);
+QVariantMap History::stats(const QString &metric, double hours, const Vpd::LeafOffsets &leafOffsets, qint64 now) const {
+    return stats([&](const Sample &s) { return value(s, metric, leafOffsets); }, hours, now);
 }
 
 QVariantMap History::stats(const ValueOf &valueOf, double hours, qint64 now) const {
@@ -690,8 +690,8 @@ QVariantMap History::stats(const ValueOf &valueOf, double hours, qint64 now) con
     return {{"min", low}, {"max", high}, {"mean", sum / n}, {"count", n}};
 }
 
-QVariantList History::series(const QString &metric, double hours, double leafOffset, qint64 now) const {
-    return series([&](const Sample &s) { return value(s, metric, leafOffset); }, hours, now);
+QVariantList History::series(const QString &metric, double hours, const Vpd::LeafOffsets &leafOffsets, qint64 now) const {
+    return series([&](const Sample &s) { return value(s, metric, leafOffsets); }, hours, now);
 }
 
 QVariantList History::series(const ValueOf &valueOf, double hours, qint64 now) const {
@@ -751,7 +751,7 @@ QVariantList History::readings(const QString &metric, const QString &from, const
             continue;
         if (s.time >= end)
             break;
-        if (const double v = light ? lampLevel(s) : value(s, metric, m_context.leafOffset); std::isfinite(v))
+        if (const double v = light ? lampLevel(s) : value(s, metric, m_context.leafOffsets); std::isfinite(v))
             points.append({s.time, v});
     }
     const auto add = [&](double time, double v, bool after) {

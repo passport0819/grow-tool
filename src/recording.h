@@ -71,6 +71,14 @@ inline bool liveAir(const AcInfinity &ac, double &temperature, double &humidity)
     return liveAir(ac.controllers(), temperature, humidity);
 }
 
+// 1 when a lamp of the same controller is on, 0 when all are off, -1 when that
+// is not known.
+inline int liveLight(const QVariantList &controllers) {
+    History::Sample now;
+    now.fans = liveFans(controllers);
+    return History::lit(now);
+}
+
 // The VPD page follows the controller when asked to.
 inline void followAir(Climate &climate, AcInfinity &ac) {
     const auto follow = [&climate, &ac] {
@@ -78,6 +86,7 @@ inline void followAir(Climate &climate, AcInfinity &ac) {
         if (climate.followController() && liveAir(ac, t, h) && std::isfinite(h)) {
             climate.setAirTemperature(std::round(t * 10) / 10);
             climate.setHumidity(std::round(h));
+            climate.setLampsOn(liveLight(ac.controllers()) != 0);
         }
     };
     QObject::connect(&ac, &AcInfinity::controllersChanged, &climate, follow);
@@ -239,14 +248,14 @@ private:
 // Stores a sample whenever fresh readings come in; History itself keeps the
 // samples five minutes apart. Readings older than ten minutes are left out,
 // so a dead connection does not repeat its last values.
-// climate: the leaf offset and stage for the day lines, and when the grow began.
+// climate: the leaf offsets and stage for the day lines, and when the grow began.
 // retryMs: see CloudFill.
 inline void recordReadings(History &history, AcInfinity &ac, Ecowitt &ecowitt, Climate *climate = nullptr,
                            qint64 retryMs = CloudFill::RetryMs) {
     auto fill = std::make_shared<CloudFill>(history, ac, retryMs);
     if (climate) {
         const auto context = [&history, climate, fill] {
-            history.setDayContext({climate->leafOffset(), climate->stage()});
+            history.setDayContext({climate->leafOffsets(), climate->stage()});
             fill->setGrowStart(climate->growStartDate());
         };
         context();
@@ -302,6 +311,9 @@ inline Alerts::Reading tentReading(const AcInfinity &ac, const Ecowitt &ecowitt,
         const double moisture = m.value("moisture", qQNaN()).toDouble();
         if (fresh && std::isfinite(moisture))
             r.soil.insert(channel, moisture);
+        const int battery = m.value("batteryState").toInt();
+        if (fresh && battery != EcowittApi::BatteryUnknown)
+            r.soilBattery.insert(channel, battery);
     }
     return r;
 }
@@ -311,6 +323,7 @@ inline Alerts::Reading tentReading(const AcInfinity &ac, const Ecowitt &ecowitt,
 // sleeps, so waking up does not count as half an hour without readings.
 inline void watchTent(Alerts &alerts, const History &history, const AcInfinity &ac, const Ecowitt &ecowitt, QTimer &timer,
                       const Plan *plan = nullptr) {
+    QObject::connect(&ecowitt, &Ecowitt::hostChanged, &alerts, &Alerts::forgetSoil);
     timer.setInterval(int(History::SpacingMs));
     QObject::connect(&timer, &QTimer::timeout, &alerts, [&alerts, &history, &ac, &ecowitt, plan] {
         if (!history.writer())

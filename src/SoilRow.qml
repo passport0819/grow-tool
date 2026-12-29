@@ -34,6 +34,15 @@ ColumnLayout {
             color: soilItem.old ? theme.muted : theme.accent
         }
     }
+    PlainLabel {
+        objectName: "soilBattery:" + soilItem.number
+        visible: soilItem.sensor !== null && soilItem.sensor.batteryState === 1   // EcowittApi::BatteryLow
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        font.pixelSize: 12
+        color: theme.warning
+        text: qsTr("Sensor battery low")
+    }
     Rectangle {
         objectName: "soilBar:" + soilItem.number
         visible: !isNaN(soilItem.moisture)

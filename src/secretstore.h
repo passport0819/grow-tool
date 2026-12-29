@@ -28,7 +28,7 @@ public:
 // Android (secretstore_android.cpp, SecretVault.java): each value is
 // encrypted with AES-GCM under a key that the Android Keystore holds and
 // never hands out; only the encrypted bytes are stored, in the app's private
-// preferences.
+// files. The app and its look in the background share them.
 class VaultStore : public SecretStore {
 public:
     QString read(const QString &key) override;

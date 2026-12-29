@@ -85,6 +85,14 @@ bool notify(const QString &title, const QString &body, bool urgent, const QStrin
     return QProcess::startDetached("notify-send", {"-a", "Grow Tool", "-u", urgent ? "critical" : "normal", "--", title, text});
 }
 
+bool noticesAllowed() { return true; }
+void askForNotices(const QString &, const QString &) {}
+void openNoticeSettings() {}
+bool runsUnrestricted() { return true; }
+void askToRunUnrestricted() {}
+bool lookInBackground(bool) { return true; }
+void lookDone() {}
+
 void toBackground() {}
 
 }
