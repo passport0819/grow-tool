@@ -93,7 +93,7 @@ ScrollView {
                     }
                     SmallText {
                         text: page.hasAlerts && alerts.enabled
-                              ? qsTr("A notice comes after about a quarter of an hour outside these values, and when the controller is offline or no readings come for half an hour; once a day while it lasts.")
+                              ? qsTr("A notice comes after about a quarter of an hour outside these values, and when the controller is offline or no readings come for half an hour; once a day while it lasts.") + " " + qsTr("A low sensor battery is told once a week.")
                               : qsTr("No notices about the air, missing readings or sensor batteries. Watering notices have their own limits below; a pot with a limit also tells of its battery.")
                     }
 

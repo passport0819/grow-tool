@@ -155,6 +155,11 @@ void Alerts::catchUp(const QList<QPair<qint64, Reading>> &past, const Reading &r
     check(reading, now);
 }
 
+void Alerts::forgetSoil() {
+    syncSent();   // so that the next check does not bring them back from the file
+    m_state.removeIf([](const auto &entry) { return entry.key().startsWith("soil") || entry.key().startsWith("battery:"); });
+}
+
 bool Alerts::airIsOff(const Reading &r) const {
     // Comparisons with a missing value are false.
     return (watches("warm") && r.temperature > m_warm) || (watches("cold") && r.temperature < m_cold)

@@ -252,7 +252,8 @@ PHONE=<serial> bin/deploy-phone --settings   # the first time; copies the stage,
                                              # strains, leaf offset, lamp levels, limits, the
                                              # gateway's address, water and salts, and the history
 bin/deploy-phone --water     # copies the watering page's values only (needs both builds)
-bin/deploy-phone             # later versions
+bin/deploy-phone             # later versions; open the app afterwards,
+                             # until then there are no notices
 CALMAG_LOOK_PHONE=1 bin/look pics 412 830    # pictures of its pages
 ```
 

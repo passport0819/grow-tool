@@ -923,6 +923,25 @@ private slots:
         QVERIFY2(w.problems.isEmpty(), qPrintable(w.problems.join('\n')));
     }
 
+    // A look that comes while the page is open shows by itself.
+    void theLastLookShowsWhileThePageIsOpen() {
+        PhoneWindow w;
+        QVERIFY(w.window);
+        w.show(4);
+        w.notices->wake();
+        const auto said = [&] { return w.item("noticesLately")->property("text").toString(); };
+        QCOMPARE(said(), QString("There has been no look yet."));
+        auto *often = w.notices->findChild<QTimer *>();
+        QVERIFY(often && often->isActive() && often->interval() <= 60000);
+        often->setInterval(10);
+        QFile f(w.dir.path() + "/check.json");
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QJsonDocument(QJsonObject{{"looks", QJsonArray{QJsonArray{double(QDateTime::currentMSecsSinceEpoch() - Minute), 800, 1}}}}).toJson());
+        f.close();
+        QTRY_VERIFY2(said().contains("Last look"), qPrintable(said()));
+        QVERIFY2(w.problems.isEmpty(), qPrintable(w.problems.join('\n')));
+    }
+
     // A controller without its humidity is not live: the sliders stay.
     void halfAReadingIsNotLive() {
         PhoneWindow w;

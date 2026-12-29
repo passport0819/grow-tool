@@ -57,11 +57,10 @@ struct Tent {
                                         {"battery", QString::number(battery.value(it.key(), 5))}, {"humidity", QString::number(it.value()) + '%'}});
             return QJsonDocument(QJsonObject{{"ch_soil", list}}).toJson();
         };
-        Ecowitt eco(dir.path() + "/e.json");
-        eco.setHost(gateway.host());
-        clear();
+        // Written, not set: an Ecowitt would ask the gateway at once, and that
+        // request could still come in while a test counts them.
+        write("e.json", {{"ecowittHost", gateway.host()}});
     }
-    void clear() { cloud.server.requests.clear(); gateway.requests.clear(); }
 
     // A reading a minute, newest first, as the real one answers.
     QByteArray rows(const FakeServer::Request &r) const {
@@ -425,6 +424,27 @@ private slots:
         tent.later(15);
         tent.look();
         QCOMPARE(tent.notices.size(), 2);
+    }
+
+    // Another gateway has other sensors on the same channels: what was seen and
+    // told of the ones before says nothing of them.
+    void anotherGatewayBeginsAnew() {
+        Tent tent;
+        tent.soil[1] = 20;
+        tent.battery = {{1, 1}};
+        tent.set([](Alerts &a) { a.setSoilBelow(1, 30); });
+        tent.look();
+        tent.later(15);
+        QCOMPARE(tent.look(), (QStringList{"battery:1", "soil:1"}));
+        FakeServer other;
+        other.handler = tent.gateway.handler;
+        tent.write("e.json", {{"ecowittHost", other.host()}});
+        tent.later(15);
+        QVERIFY(tent.look().isEmpty());
+        tent.later(15);
+        QCOMPARE(tent.look(), (QStringList{"battery:1", "soil:1"}));
+        tent.later(15);
+        QVERIFY(tent.look().isEmpty());
     }
 
     // As the card says: only a pot with a limit.

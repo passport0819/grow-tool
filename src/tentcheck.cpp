@@ -105,7 +105,12 @@ void TentCheck::finish() {
         return;
     m_limit.stop();
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    const QJsonObject before = readState(m_statePath);
+    QJsonObject before = readState(m_statePath);
+    if (const QString gateway = before.value("gateway").toString(); !gateway.isEmpty() && gateway != m_ecowitt.host()) {
+        before.remove("soil");
+        before.remove("battery");
+        m_alerts.forgetSoil();
+    }
 
     Alerts::Reading r = tentReading(m_ac, m_ecowitt, QDateTime::fromMSecsSinceEpoch(now));
     r.reached = m_cloud == There;
@@ -191,6 +196,7 @@ void TentCheck::finish() {
             battery.insert(QString::number(it.key()), QJsonArray{double(now), it.value()});
         after.insert("battery", battery);
     }
+    after.insert("gateway", m_ecowitt.host());
     if (!m_ecowitt.barsHost().isEmpty())
         after.insert("bars", m_ecowitt.barsHost());
     QJsonArray looks;

@@ -868,6 +868,43 @@ private slots:
         QCOMPARE(got.keys, QStringList{"battery:1"});
     }
 
+    // Another gateway has other sensors on the same channels, whichever window
+    // or service it was entered in.
+    void anotherGatewayForgetsWhatWasToldOfTheSoil() {
+        QTemporaryDir dir;
+        MemoryStore store;
+        AcInfinity ac(&store);
+        Ecowitt recorder(dir.path() + "/sensors.json"), window(dir.path() + "/sensors.json");
+        recorder.setPollInterval(0);
+        window.setPollInterval(0);
+        window.setHost("127.0.0.1:1");
+        recorder.refresh();
+        History history(dir.path() + "/data");
+        Alerts alerts(dir.path() + "/a.json", dir.path() + "/sent.json");
+        Notices got;
+        alerts.setSender(got.sender());
+        alerts.setSoilBelow(1, 30);
+        QTimer watch;
+        watchTent(alerts, history, ac, recorder, watch);
+        qint64 now = QDateTime::currentMSecsSinceEpoch();
+        Alerts::Reading r = reading(40);
+        r.soil = {{1, 20.0}};
+        r.soilBattery = {{1, EcowittApi::BatteryLow}};
+        const auto check = [&] {
+            for (int i = 0; i < Alerts::ChecksMissing; ++i)
+                alerts.check(r, now += Step);
+        };
+        check();
+        QCOMPARE(alerts.current(), (QStringList{"battery:1", "soil:1", "warm"}));
+        window.setHost("127.0.0.1:22");   // longer: the file's time alone may be the same this soon after
+        recorder.refresh();
+        QCOMPARE(alerts.current(), QStringList{"warm"});
+        got.keys.clear();
+        check();
+        got.keys.sort();
+        QCOMPARE(got.keys, (QStringList{"battery:1", "soil:1"}));
+    }
+
     // The switch for the notices ends it, except for a pot that is watched.
     void theBatteryNoticeFollowsTheSwitch() {
         QTemporaryDir dir;

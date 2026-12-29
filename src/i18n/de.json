@@ -327,6 +327,7 @@
  "No readings for half an hour": "Seit einer halben Stunde keine Werte",
  "At home only, where the soil sensors answer. A pot with a limit also tells of a low sensor battery.": "Nur zu Hause, wo die Bodensensoren antworten. Ein Topf mit Grenze meldet auch eine schwache Fühlerbatterie.",
  "A notice comes after about a quarter of an hour outside these values, and once a day while it lasts.": "Eine Meldung kommt nach etwa einer Viertelstunde außerhalb dieser Werte und einmal am Tag, solange es anhält.",
+ "A low sensor battery is told once a week.": "Eine schwache Fühlerbatterie wird einmal pro Woche gemeldet.",
  "To save power Android may hold the looks back for hours while the phone lies still, at night for example.": "Um Strom zu sparen, kann Android das Nachsehen stundenlang aufschieben, während das Handy still liegt, etwa nachts.",
  "Do not hold back": "Nicht aufschieben",
  "There has been no look yet.": "Bisher wurde noch nicht nachgesehen.",

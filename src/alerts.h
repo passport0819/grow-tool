@@ -109,6 +109,9 @@ public:
     // Shows each of them once, also over a restart. Those not in the list any
     // more are forgotten. now is for tests.
     void remind(const QList<Reminder> &reminders, qint64 now = 0);
+    // Another gateway: its sensors have the same channels, but nothing that was
+    // seen or told of the ones before is about them. The pots' limits stay.
+    void forgetSoil();
     // The keys of what is wrong right now ("warm", "soil:1", …).
     QStringList current() const;
 

@@ -19,6 +19,13 @@ Notices::Notices(Alerts &alerts, AcInfinity &ac, Ecowitt &ecowitt, const System 
     connect(&m_alerts, &Alerts::changed, this, &Notices::plan);
     connect(&m_ac, &AcInfinity::statusChanged, this, &Notices::plan);
     connect(&m_ecowitt, &Ecowitt::hostChanged, this, &Notices::plan);
+    m_often.setInterval(30000);
+    connect(&m_often, &QTimer::timeout, this, [this] {
+        if (const QVariantMap lately = TentCheck::lately(m_statePath); lately != m_lately) {
+            m_lately = lately;
+            emit changed();
+        }
+    });
 }
 
 bool Notices::wanted() const {
@@ -31,6 +38,7 @@ void Notices::wake() {
     m_allowed = m_system.allowed();
     m_unrestricted = m_system.unrestricted();
     m_lately = TentCheck::lately(m_statePath);
+    m_often.start();
     m_looking = -1;   // Android may have dropped the looks meanwhile
     plan();
 }

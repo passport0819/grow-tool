@@ -323,6 +323,7 @@ inline Alerts::Reading tentReading(const AcInfinity &ac, const Ecowitt &ecowitt,
 // sleeps, so waking up does not count as half an hour without readings.
 inline void watchTent(Alerts &alerts, const History &history, const AcInfinity &ac, const Ecowitt &ecowitt, QTimer &timer,
                       const Plan *plan = nullptr) {
+    QObject::connect(&ecowitt, &Ecowitt::hostChanged, &alerts, &Alerts::forgetSoil);
     timer.setInterval(int(History::SpacingMs));
     QObject::connect(&timer, &QTimer::timeout, &alerts, [&alerts, &history, &ac, &ecowitt, plan] {
         if (!history.writer())

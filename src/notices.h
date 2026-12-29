@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QTimer>
 #include <QVariantMap>
 #include <functional>
 
@@ -64,6 +65,7 @@ private:
     QString m_statePath;
     bool m_allowed = true, m_unrestricted = true;
     bool m_awake = false, m_asked = false;
+    QTimer m_often{this};   // a look may come while the page is open
     int m_looking = -1;   // as the system last took it, -1 for not known
     bool m_refused = false;
     QVariantMap m_lately;

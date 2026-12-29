@@ -95,7 +95,7 @@ CardPanel {
         }
     }
 
-    SmallText { text: qsTr("A notice comes after about a quarter of an hour outside these values, and once a day while it lasts.") }
+    SmallText { text: qsTr("A notice comes after about a quarter of an hour outside these values, and once a day while it lasts.") + " " + qsTr("A low sensor battery is told once a week.") }
 
     ColumnLayout {
         objectName: "noticesHeldBack"
