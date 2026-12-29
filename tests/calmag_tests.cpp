@@ -1021,6 +1021,16 @@ private slots:
         window.refresh();
         QTRY_COMPARE(left(window), int(EcowittApi::BatteryLow));
 
+        // One that has not read the file since does not undo what is known of
+        // the gateway it changes to.
+        Ecowitt late(dir.path() + "/late.json");
+        late.setPollInterval(0);
+        late.setHost(flags.host());
+        late.setBarsHost("127.0.0.1:1");
+        QVERIFY(QFile::remove(dir.path() + "/late.json") && QFile::copy(path, dir.path() + "/late.json"));
+        late.setHost(bars.host());
+        QTRY_COMPARE(left(late), int(EcowittApi::BatteryLow));
+
         window.setHost(flags.host());
         recorder.refresh();
         QCOMPARE(recorder.host(), flags.host());

@@ -899,6 +899,8 @@ private slots:
         window.setHost("127.0.0.1:22");   // longer: the file's time alone may be the same this soon after
         recorder.refresh();
         QCOMPARE(alerts.current(), QStringList{"warm"});
+        // At once: whoever starts before the next check does not bring them back.
+        QCOMPARE(Alerts(dir.path() + "/a.json", dir.path() + "/sent.json").current(), QStringList{"warm"});
         got.keys.clear();
         check();
         got.keys.sort();

@@ -190,6 +190,7 @@ void Ecowitt::save() {
     if (file.open(QIODevice::ReadOnly))
         object = QJsonDocument::fromJson(file.readAll()).object();
     file.close();
+    setBarsHost(object.value("ecowittBars").toString());   // another process may know more
     object.insert("ecowittHost", m_host);
     if (!m_barsHost.isEmpty())
         object.insert("ecowittBars", m_barsHost);

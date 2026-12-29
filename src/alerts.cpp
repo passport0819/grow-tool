@@ -158,6 +158,8 @@ void Alerts::catchUp(const QList<QPair<qint64, Reading>> &past, const Reading &r
 void Alerts::forgetSoil() {
     syncSent();   // so that the next check does not bring them back from the file
     m_state.removeIf([](const auto &entry) { return entry.key().startsWith("soil") || entry.key().startsWith("battery:"); });
+    if (sentOf(m_state) != m_onDisk)
+        writeState();
 }
 
 bool Alerts::airIsOff(const Reading &r) const {
