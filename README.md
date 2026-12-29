@@ -58,6 +58,12 @@ fact sheet PPFS-GEN-19), and in flowering above 50 % (Oregon State and Utah
 State extension). With an AC Infinity controller connected, the page can
 follow the controller's air values.
 
+The leaf's difference to the air can be entered for the lamps on and for the
+lamps off, as leaves in the dark usually lie closer to the air; while the second
+is not entered the first counts for both. The tent, the history, the days and the
+tables take the one for the lamps at that time. Day lines written before stay
+as they are.
+
 ## Light
 
 Worked out for an example setup: two SANlight EVO 3-60 on ports 1 and 2 of the

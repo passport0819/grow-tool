@@ -200,7 +200,7 @@ int History::lit(const History::Sample &sample) {
     return known;
 }
 
-Days::Day History::summarize(const QList<History::Sample> &samples, qint64 from, qint64 to, double leafOffset, int stage) {
+Days::Day History::summarize(const QList<History::Sample> &samples, qint64 from, qint64 to, const Vpd::LeafOffsets &leafOffsets, int stage) {
     Days::Day day;
     day.date = QDateTime::fromMSecsSinceEpoch(from).date();
     day.stage = stage;
@@ -233,7 +233,7 @@ Days::Day History::summarize(const QList<History::Sample> &samples, qint64 from,
         };
         put("temperature", s->temperature);
         put("humidity", s->humidity);
-        const double vpd = History::value(*s, "vpd", leafOffset);
+        const double vpd = History::value(*s, "vpd", leafOffsets);
         put("vpd", vpd);
         put("roomTemperature", s->roomTemperature);
         put("roomHumidity", s->roomHumidity);

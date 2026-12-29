@@ -34,7 +34,7 @@ int main(int argc, char *argv[]) {
     const auto secrets = Platform::secretStore();
     AcInfinity acinfinity(secrets.get());
     Ecowitt ecowitt;
-    History history({}, {climate.leafOffset(), climate.stage()});
+    History history({}, {climate.leafOffsets(), climate.stage()});
     Phone::setUp(acinfinity, ecowitt, history, climate);
     Alerts alerts;   // only for the pots' limits; no notices go out yet
 

@@ -15,6 +15,7 @@
 #include <memory>
 
 #include "days.h"
+#include "vpd.h"
 
 // The grow room's readings over time, kept on this computer only: one JSON
 // line per sample in ~/.local/share/calmag/history.jsonl, one sample about
@@ -70,10 +71,10 @@ public:
     // Readings further apart than this have a hole between them.
     static constexpr qint64 GapMs = 3600LL * 1000;
 
-    // What a day's line is worked out with: the leaf offset for its VPD, and
+    // What a day's line is worked out with: the leaf offsets for its VPD, and
     // the stage (Vpd::Stage) its readings are held against, -1 for none.
     struct DayContext {
-        double leafOffset = 0;
+        Vpd::LeafOffsets leafOffsets;
         int stage = -1;
     };
 
@@ -101,28 +102,29 @@ public:
     bool record(const Sample &sample, qint64 now = 0);
 
     // Points [[time ms, value], ...] of the last `hours` hours. metric:
-    // "temperature", "humidity", "vpd" (leaf VPD with leafOffset) or
+    // "temperature", "humidity", "vpd" (leaf VPD with the leaf
+    // offset for the lamps at that time, see lit) or
     // "soil:<channel>", "fan:<port>", "roomTemperature" or "roomHumidity".
     // Thinned out to about 400 points (one more for every hole in the
     // recording). The first point after a hole of more than GapMs is
     // [time, value, true], so a chart can break its line there.
-    Q_INVOKABLE QVariantList series(const QString &metric, double hours, double leafOffset = 0, qint64 now = 0) const;
+    Q_INVOKABLE QVariantList series(const QString &metric, double hours, const Vpd::LeafOffsets &leafOffsets = {}, qint64 now = 0) const;
     // {min, max, mean, count} over every stored reading of the last `hours`
     // hours (not the thinned-out points); count 0 when there are none.
-    Q_INVOKABLE QVariantMap stats(const QString &metric, double hours, double leafOffset = 0, qint64 now = 0) const;
+    Q_INVOKABLE QVariantMap stats(const QString &metric, double hours, const Vpd::LeafOffsets &leafOffsets = {}, qint64 now = 0) const;
     // The same for any value worked out from a sample (NaN: no value).
     using ValueOf = std::function<double(const Sample &)>;
     QVariantList series(const ValueOf &valueOf, double hours, qint64 now = 0) const;
     QVariantMap stats(const ValueOf &valueOf, double hours, qint64 now = 0) const;
     // The value of one metric in a sample, NaN when it has none.
-    static double value(const Sample &sample, const QString &metric, double leafOffset);
+    static double value(const Sample &sample, const QString &metric, const Vpd::LeafOffsets &leafOffsets);
 
     // 1 when a lamp was on, 0 when all were off, -1 when no lamp port was read.
     static int lit(const Sample &sample);
     // The level of the brighter lamp, NaN when no lamp port was read.
     static double lampLevel(const Sample &sample);
     // What the samples say of [from, to). stage -1 leaves the judging out.
-    static Days::Day summarize(const QList<Sample> &samples, qint64 from, qint64 to, double leafOffset, int stage);
+    static Days::Day summarize(const QList<Sample> &samples, qint64 from, qint64 to, const Vpd::LeafOffsets &leafOffsets, int stage);
 
     // The day lines, oldest first by date.
     const QMap<QDate, Days::Day> &days() const { return m_days; }

@@ -24,7 +24,7 @@ QtObject {
     }
     // The air with the lamps on and off in the shown time (Climate::dayNight).
     readonly property var dayNight: {
-        history.count; history.dayCount; climate.stage; climate.leafOffset
+        history.count; history.dayCount; climate.stage; climate.leafOffsets
         return climate.dayNight(history, hours, wholeFrom)
     }
     readonly property var controller: acinfinity.tentIndex >= 0 ? acinfinity.controllers[acinfinity.tentIndex] : null
@@ -36,16 +36,27 @@ QtObject {
     readonly property var lamps: { light.stage; light.levelPercents; return light.live(acinfinity.controllers) }
     readonly property string lightStageName: [qsTr("Cuttings"), qsTr("Vegetative"), qsTr("Flowering"), qsTr("Seedling")][light.stage]
 
+    // The lamps at the time of the readings shown, as History::lit has it: 1
+    // with a lamp on, 0 with none, -1 without a lamp port. One lamp is enough,
+    // and an offline controller's last readings keep the lamps they had.
+    readonly property int lit: {
+        const c = controller
+        const lamps = c ? c.ports.filter(p => (p.port === 1 || p.port === 2) && (p.online || !c.online)) : []
+        return lamps.length === 0 ? -1 : lamps.some(p => p.speed > 0) ? 1 : 0
+    }
+    // The leaf offset that counts for the tent now.
+    readonly property real leafOffset: lit === 0 ? climate.leafOffsetDark : climate.leafOffset
+
     // The air for the plants: the VPD at the leaf, and how good it is for the
     // stage, 0 (outside) to 3 (ideal), -1 without a reading.
     readonly property real leafVpd: {
-        climate.leafOffset
-        return controller ? climate.leafVpdAt(controller.temperature, controller.humidity) : NaN
+        climate.leafOffsets
+        return controller ? climate.leafVpdAt(controller.temperature, controller.humidity, lit) : NaN
     }
     readonly property int airZone: {
-        climate.stage; climate.leafOffset
+        climate.stage; climate.leafOffsets
         const c = controller
-        return c && isFinite(c.temperature) && isFinite(c.humidity) ? climate.zoneAt(c.temperature, c.humidity) : -1
+        return c && isFinite(c.temperature) && isFinite(c.humidity) ? climate.zoneAt(c.temperature, c.humidity, lit) : -1
     }
     readonly property string airZoneName: airZone < 0 ? "" : [qsTr("Outside"), qsTr("Acceptable"), qsTr("Good"), qsTr("Ideal")][airZone]
 
@@ -208,16 +219,16 @@ QtObject {
     function pointsOf(key) {
         if (wholeGrow)
             return key === "light" ? light.dliSeries(history, wholeFrom) : history.daySeries(key, wholeFrom)
-        return key === "light" ? light.ppfdSeries(history, hours) : history.series(key, hours, climate.leafOffset)
+        return key === "light" ? light.ppfdSeries(history, hours) : history.series(key, hours, climate.leafOffsets)
     }
     function statsOf(key) {
         if (wholeGrow)
             return key === "light" ? light.dliStats(history, wholeFrom) : history.dayStats(key, wholeFrom)
-        return key === "light" ? light.ppfdStats(history, hours) : history.stats(key, hours, climate.leafOffset)
+        return key === "light" ? light.ppfdStats(history, hours) : history.stats(key, hours, climate.leafOffsets)
     }
 
     // The last 24 hours of a line, whatever the history shows.
-    function recent(key) { return history.series(key, 24, climate.leafOffset) }
+    function recent(key) { return history.series(key, 24, climate.leafOffsets) }
 
     function refreshAll() {
         acinfinity.refresh()

@@ -168,6 +168,7 @@ int main(int argc, char *argv[]) {
         climate.setFollowController(true);
         light.setStageIndex(growth ? 2 : 3);
         climate.setLeafOffset(-1);
+        climate.setLeafOffsetDark(-0.5);
         if (!growth) {
             climate.setBloomStart(today.addDays(-6).toString(Qt::ISODate));
             climate.addStrain("Strain A", 56, 63);
@@ -237,6 +238,7 @@ int main(int argc, char *argv[]) {
         if (climate.followController() && liveAir(ac, t, h)) {
             climate.setAirTemperature(t);
             climate.setHumidity(qRound(h));
+            climate.setLampsOn(liveLight(ac.controllers()) != 0);
         }
     });
     ac.start();

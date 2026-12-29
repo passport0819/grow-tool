@@ -39,6 +39,7 @@ struct Cloud {
     QJsonArray entries;
     int nextId = 100;
     int type = 11;
+    int speed = 0;   // what every port runs at
     bool online = true;
     bool runs = true;                          // the controller carries out what is on
     QStringList writes;                        // "add name", "on name", …
@@ -112,7 +113,7 @@ struct Cloud {
         if (r.path == "/api/user/devInfoListAll") {
             QJsonArray ports;
             for (int port = 1; port <= 4; ++port)
-                ports.append(QJsonObject{{"port", port}, {"online", 1}, {"speak", 0}, {"isOpenAutomation", 1}});
+                ports.append(QJsonObject{{"port", port}, {"online", 1}, {"speak", speed}, {"isOpenAutomation", 1}});
             return QJsonDocument(QJsonObject{{"code", 200}, {"data", QJsonArray{QJsonObject{
                 {"devId", "77"}, {"devName", "Tent"}, {"devType", type}, {"online", online ? 1 : 0}, {"temperature", 2400},
                 {"humidity", 5500}, {"deviceInfo", QJsonObject{{"ports", ports}}}}}}}).toJson();

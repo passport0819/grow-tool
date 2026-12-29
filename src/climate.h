@@ -3,9 +3,11 @@
 #include <QObject>
 #include <QVariantList>
 #include <algorithm>
+#include <optional>
 
 #include "history.h"
 #include "settingsfile.h"
+#include "vpd.h"
 
 // The VPD page's state for QML. Inputs are saved to their own small JSON file
 // (~/.config/calmag/vpd.json), so the mixer's settings stay as they were.
@@ -13,7 +15,17 @@ class Climate : public QObject {
     Q_OBJECT
     Q_PROPERTY(double airTemperature READ airTemperature WRITE setAirTemperature NOTIFY inputChanged)
     Q_PROPERTY(double humidity READ humidity WRITE setHumidity NOTIFY inputChanged)
+    // The leaf's difference to the air with the lamps on, and with them off:
+    // the same until one is entered for that (leafOffsetDarkSet).
     Q_PROPERTY(double leafOffset READ leafOffset WRITE setLeafOffset NOTIFY inputChanged)
+    Q_PROPERTY(double leafOffsetDark READ leafOffsetDark WRITE setLeafOffsetDark NOTIFY inputChanged)
+    Q_PROPERTY(bool leafOffsetDarkSet READ leafOffsetDarkSet NOTIFY inputChanged)
+    // Both, for the history's functions.
+    Q_PROPERTY(Vpd::LeafOffsets leafOffsets READ leafOffsets NOTIFY inputChanged)
+    // Which of them counts for the values below and the chart. Follows the
+    // lamps with the controller; not saved.
+    Q_PROPERTY(bool lampsOn READ lampsOn WRITE setLampsOn NOTIFY inputChanged)
+    Q_PROPERTY(double leafOffsetNow READ leafOffsetNow NOTIFY inputChanged)
     Q_PROPERTY(int stage READ stage WRITE setStage NOTIFY inputChanged)
 
     Q_PROPERTY(double leafVpd READ leafVpd NOTIFY inputChanged)
@@ -61,10 +73,18 @@ public:
     double airTemperature() const { return m_air; }
     double humidity() const { return m_humidity; }
     double leafOffset() const { return m_offset; }
+    double leafOffsetDark() const { return m_offsetDark.value_or(m_offset); }
+    bool leafOffsetDarkSet() const { return m_offsetDark.has_value(); }
+    Vpd::LeafOffsets leafOffsets() const { return {m_offset, leafOffsetDark()}; }
+    bool lampsOn() const { return m_lampsOn; }
+    double leafOffsetNow() const { return leafOffsets().at(m_lampsOn); }
     int stage() const { return m_stage; }
     void setAirTemperature(double value);
     void setHumidity(double value);
     void setLeafOffset(double value);
+    // NaN goes back to the one for the lamps on.
+    void setLeafOffsetDark(double value);
+    void setLampsOn(bool on);
     void setStage(int value);
 
     double leafVpd() const;
@@ -111,8 +131,11 @@ public:
     // yet. now: for tests.
     Q_INVOKABLE static QString shortDaysSince(History *history, double now = 0);
 
-    Q_INVOKABLE double leafVpdAt(double airTemperature, double humidity) const;
-    Q_INVOKABLE int zoneAt(double airTemperature, double humidity) const;
+    // With the lamps as on this page, or with light as in temperatureAlarm.
+    Q_INVOKABLE double leafVpdAt(double airTemperature, double humidity) const { return leafVpdAt(airTemperature, humidity, m_lampsOn); }
+    Q_INVOKABLE double leafVpdAt(double airTemperature, double humidity, int light) const;
+    Q_INVOKABLE int zoneAt(double airTemperature, double humidity) const { return zoneAt(airTemperature, humidity, m_lampsOn); }
+    Q_INVOKABLE int zoneAt(double airTemperature, double humidity, int light) const;
     Q_INVOKABLE bool save();
     // Writes at once what still waits to settle.
     void flush();
@@ -180,6 +203,8 @@ private:
     double m_air = 25.5;
     double m_humidity = 68;
     double m_offset = -0.5;
+    std::optional<double> m_offsetDark;
+    bool m_lampsOn = true;
     int m_stage = 1;
     bool m_follow = false;
     QDate m_growStart;

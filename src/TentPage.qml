@@ -191,7 +191,7 @@ ScrollView {
                         title: qsTr("About the leaf VPD")
                         SmallText {
                             text: qsTr("Leaf VPD with your leaf offset of %1 °C from the VPD page; the controller shows %2.")
-                                      .arg(win.fmt(climate.leafOffset, 1))
+                                      .arg(win.fmt(tent.leafOffset, 1))
                                       .arg(tent.value(tent.controller ? tent.controller.vpd : NaN, 2, " kPa"))
                         }
                     }

@@ -57,7 +57,7 @@ QString Exporter::readings(QChar decimal) const {
         row.text(QDateTime::fromMSecsSinceEpoch(s.time).toString("yyyy-MM-dd HH:mm:ss"));
         row.number(s.temperature, 2);
         row.number(s.humidity, 2);
-        row.number(History::value(s, "vpd", m_climate->leafOffset()), 3);
+        row.number(History::value(s, "vpd", m_climate->leafOffsets()), 3);
         row.number(m_light->ppfdOf(s), 0);
         row.number(s.roomTemperature, 2);
         row.number(s.roomHumidity, 2);

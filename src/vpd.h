@@ -14,6 +14,23 @@ enum Zone { Outside = 0, Acceptable = 1, Good = 2, Ideal = 3 };
 struct Band { double low, high; };
 struct StageBands { Band ideal, good, acceptable; };
 
+// How much warmer or colder the leaves are than the air, in °C. With the lamps
+// off they lie closer to it than most enter for the light: greenhouse crops
+// were some tenths of a degree cooler at night, 1 °C and more only below a cold
+// roof (Wageningen report WPR-1259, edepot.wur.nl/641817); with the lamps on
+// it depends on light, water and moving air, from cooler to warmer than the
+// air (Nelson and Bugbee 2015, PMC4598144). None of it was measured on
+// cannabis in a tent, so both are for the user to measure.
+struct LeafOffsets {
+    double lit = 0, dark = 0;
+    constexpr LeafOffsets(double both = 0) : lit(both), dark(both) {}
+    constexpr LeafOffsets(double lampsOn, double lampsOff) : lit(lampsOn), dark(lampsOff) {}
+    // light: 1 lamps on, 0 off, -1 not known, which counts as on.
+    constexpr double at(int light) const { return light == 0 ? dark : lit; }
+    bool operator==(const LeafOffsets &o) const { return lit == o.lit && dark == o.dark; }
+    bool operator!=(const LeafOffsets &o) const { return !(*this == o); }
+};
+
 double saturation(double temperature);
 double airVpd(double airTemperature, double humidity);
 double leafVpd(double airTemperature, double humidity, double leafOffset);
