@@ -38,6 +38,7 @@ void Notices::wake() {
     m_allowed = m_system.allowed();
     m_unrestricted = m_system.unrestricted();
     m_lately = TentCheck::lately(m_statePath);
+    m_ecowitt.setBarsHost(TentCheck::barsHost(m_statePath));
     m_often.start();
     m_looking = -1;   // Android may have dropped the looks meanwhile
     plan();

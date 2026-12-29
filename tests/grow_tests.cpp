@@ -9,6 +9,7 @@
 #include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -800,6 +801,30 @@ private slots:
     }
 
     // Some gateways send 0 for normal and 1 for low, others one to five bars.
+    // The pages hand both offsets to the history as one value.
+    void bothLeafOffsetsReachTheHistoryFromThePages() {
+        QTemporaryDir dir;
+        Climate climate(dir.path() + "/vpd.json");
+        climate.setLeafOffset(-2);
+        climate.setLeafOffsetDark(1);
+        History h(dir.path(), {climate.leafOffsets(), Vpd::Veg});
+        QTRY_VERIFY(h.writer());
+        History::Sample s;
+        s.time = QDateTime::currentMSecsSinceEpoch() - 60000;
+        s.temperature = 25;
+        s.humidity = 60;
+        s.fans = {{1, 0}};
+        h.record(s);
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("climate", &climate);
+        engine.rootContext()->setContextProperty("history", &h);
+        QQmlExpression shown(engine.rootContext(), nullptr, "history.series('vpd', 24, climate.leafOffsets)[0][1]");
+        QVERIFY2(!shown.hasError(), qPrintable(shown.error().toString()));
+        const QVariant value = shown.evaluate();
+        QVERIFY2(!shown.hasError(), qPrintable(shown.error().toString()));
+        QCOMPARE(value.toDouble(), Vpd::leafVpd(25, 60, 1));
+    }
+
     void theBatteryIsReadInBothWays() {
         using namespace EcowittApi;
         QCOMPARE(batteryState("0"), BatteryGood);   // the flag, not an empty one

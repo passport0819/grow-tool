@@ -923,6 +923,23 @@ private slots:
         QVERIFY2(w.problems.isEmpty(), qPrintable(w.problems.join('\n')));
     }
 
+    // What the looks have learned of the gateway counts in the app too.
+    void whatALookLearnedOfTheGatewayCountsInTheApp() {
+        PhoneWindow w;
+        QVERIFY(w.window);
+        w.gateway.handler = [](const FakeServer::Request &) {
+            return QByteArray(R"({"ch_soil":[{"channel":"1","name":"Left","battery":"0","humidity":"41%"}]})");
+        };
+        QFile f(w.dir.path() + "/check.json");
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        w.eco->setHost(QString(w.gateway.host()).replace("127.0.0.1", "localhost"));   // not yet known
+        f.write(QJsonDocument(QJsonObject{{"bars", w.eco->host()}}).toJson());
+        f.close();
+        Phone::wake(*w.ac, *w.eco, *w.notices);
+        QTRY_COMPARE(w.eco->channels().size(), 1);
+        QCOMPARE(w.eco->channels()[0].toMap().value("batteryState").toInt(), int(EcowittApi::BatteryLow));
+    }
+
     // A look that comes while the page is open shows by itself.
     void theLastLookShowsWhileThePageIsOpen() {
         PhoneWindow w;

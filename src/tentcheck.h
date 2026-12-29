@@ -40,6 +40,8 @@ public:
     void start(const std::function<void()> &done);
 
     static QString defaultStatePath();
+    // Ecowitt::barsHost() as the looks have seen it; they do not write its file.
+    static QString barsHost(const QString &statePath = {});
     // How often there was a look lately, for the setup page: {last: ms, count:
     // in the last 24 hours, longest: minutes between two of them, reached:
     // false when the cloud did not answer the last one}. Empty without any.

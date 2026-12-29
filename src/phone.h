@@ -48,8 +48,8 @@ inline void wake(AcInfinity &ac, Ecowitt &ecowitt, Notices &notices) {
         ac.start();
     else if (ac.status() == AcInfinity::Connected)
         ac.refresh();
+    notices.wake();   // before the gateway answers: it knows what the looks have learned of it
     ecowitt.refresh();
-    notices.wake();
 }
 
 }

@@ -39,7 +39,7 @@ TentCheck::TentCheck(AcInfinity &ac, Ecowitt &ecowitt, Alerts &alerts, const QSt
     m_ac.setPollInterval(0);
     m_ecowitt.setPollInterval(0);
     m_ecowitt.setReadOnly(true);
-    m_ecowitt.setBarsHost(readState(m_statePath).value("bars").toString());
+    m_ecowitt.setBarsHost(barsHost(m_statePath));
     m_limit.setSingleShot(true);
     connect(&m_limit, &QTimer::timeout, this, &TentCheck::finish);
     // Queued: the signals come in the middle of taking over an answer.
@@ -213,6 +213,10 @@ void TentCheck::finish() {
 
     const auto done = std::exchange(m_done, nullptr);
     done();
+}
+
+QString TentCheck::barsHost(const QString &statePath) {
+    return readState(statePath.isEmpty() ? defaultStatePath() : statePath).value("bars").toString();
 }
 
 QVariantMap TentCheck::lately(const QString &statePath, qint64 now) {
