@@ -712,6 +712,77 @@ private slots:
         QVERIFY(alerts.current().isEmpty());
     }
 
+    // Some gateways send 0 for normal and 1 for low, others one to five bars.
+    void theBatteryIsReadInBothWays() {
+        using namespace EcowittApi;
+        QCOMPARE(batteryState("0"), BatteryGood);   // the flag, not an empty one
+        QCOMPARE(batteryState("1"), BatteryLow);
+        QCOMPARE(batteryState("2"), BatteryFair);
+        QCOMPARE(batteryState(" 3 "), BatteryGood);
+        QCOMPARE(batteryState("5"), BatteryGood);
+        for (const char *odd : {"", "--", "6", "9", "-1", "1.2"})
+            QCOMPARE(batteryState(odd), BatteryUnknown);
+    }
+
+    void aLowSensorBatteryIsToldOnceAWeek() {
+        QTemporaryDir dir;
+        Alerts alerts(dir.path() + "/a.json", dir.path() + "/sent.json");
+        Notices got;
+        alerts.setSender(got.sender());
+        qint64 now = QDateTime::currentMSecsSinceEpoch();
+        Alerts::Reading r = reading(25);
+        r.soilNames = {{1, "Left"}};
+        const auto check = [&](int battery, int times) {
+            r.soilBattery = {{1, battery}};
+            for (int i = 0; i < times; ++i)
+                alerts.check(r, now += Step);
+        };
+        check(EcowittApi::BatteryLow, Alerts::ChecksMissing - 1);
+        QVERIFY(got.titles.isEmpty());
+        check(EcowittApi::BatteryLow, 1);
+        QCOMPARE(got.titles, QStringList{"Soil sensor: battery low"});
+        QCOMPARE(got.keys, QStringList{"battery:1"});
+        QVERIFY2(got.bodies[0].contains("Left"), qPrintable(got.bodies[0]));
+        // Back and forth between one and two bars is the same low battery.
+        check(EcowittApi::BatteryFair, 3);
+        check(EcowittApi::BatteryLow, 10);
+        // Without an answer from the gateway nothing is known.
+        r.soilBattery.clear();
+        alerts.check(r, now += Step);
+        QCOMPARE(got.titles.size(), 1);
+        now += Alerts::AgainMs * 2;
+        check(EcowittApi::BatteryLow, 10);
+        QCOMPARE(got.titles.size(), 1);   // not every day
+        now += Alerts::BatteryAgainMs;
+        check(EcowittApi::BatteryLow, Alerts::ChecksMissing);
+        QCOMPARE(got.titles.size(), 2);
+        // A new one ends it, and the next low one is told again.
+        check(EcowittApi::BatteryGood, 1);
+        QVERIFY(alerts.current().isEmpty());
+        check(EcowittApi::BatteryLow, Alerts::ChecksMissing);
+        QCOMPARE(got.titles.size(), 3);
+    }
+
+    // The switch for the notices ends it, except for a pot that is watched.
+    void theBatteryNoticeFollowsTheSwitch() {
+        QTemporaryDir dir;
+        Alerts alerts(dir.path() + "/a.json", dir.path() + "/sent.json");
+        Notices got;
+        alerts.setSender(got.sender());
+        alerts.setEnabled(false);
+        alerts.setSoilBelow(2, 10);
+        qint64 now = QDateTime::currentMSecsSinceEpoch();
+        Alerts::Reading r = reading(25);
+        r.soil = {{1, 40.0}, {2, 40.0}};
+        r.soilBattery = {{1, EcowittApi::BatteryLow}, {2, EcowittApi::BatteryLow}};
+        for (int i = 0; i < Alerts::ChecksMissing; ++i)
+            alerts.check(r, now += Step);
+        QCOMPARE(got.keys, QStringList{"battery:2"});
+        alerts.setSoilBelow(2, 0);
+        alerts.check(r, now += Step);
+        QVERIFY(alerts.current().isEmpty());
+    }
+
     void theCheckLooksAtFreshReadingsOnly() {
         FakeServer server;
         bool online = true;

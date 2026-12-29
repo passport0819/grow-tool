@@ -56,6 +56,14 @@ bool parseSoil(const QJsonObject &live, QList<Soil> &out) {
     return true;
 }
 
+Battery batteryState(const QString &reported) {
+    bool ok = false;
+    const int value = reported.trimmed().toInt(&ok);
+    if (!ok || value < 0 || value > 5)
+        return BatteryUnknown;
+    return value == 1 ? BatteryLow : value == 2 ? BatteryFair : BatteryGood;
+}
+
 void parseRoom(const QJsonObject &live, double &temperature, double &humidity) {
     temperature = qQNaN();
     humidity = qQNaN();
@@ -225,7 +233,7 @@ void Ecowitt::fetch(bool quiet) {
         QVariantList list;
         for (const Soil &s : soil)
             list << QVariantMap{{"channel", s.channel}, {"name", s.name}, {"moisture", s.moisture},
-                                {"battery", s.battery}};
+                                {"battery", s.battery}, {"batteryState", int(batteryState(s.battery))}};
         m_channels = list;
         parseRoom(live, m_roomTemperature, m_roomHumidity);
         m_updated = QDateTime::currentDateTime();

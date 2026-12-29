@@ -25,6 +25,14 @@ struct Soil {
 
 bool parseSoil(const QJsonObject &live, QList<Soil> &out);
 
+// How a WH51's battery stands. Gateways count in two ways: a flag (0 normal,
+// 1 low), as Ecowitt describes it, or bars from 0 to 5, as newer firmware
+// does (ecowitt_local, issues 174 and 290, read on 2026-12-29). So 1 is low
+// either way, and 0 is not empty. Two bars are neither: such a sensor was
+// seen going back and forth between one and two.
+enum Battery { BatteryUnknown = 0, BatteryLow = 1, BatteryFair = 2, BatteryGood = 3 };
+Battery batteryState(const QString &reported);
+
 // The gateway's own temperature (°C, converted from °F when reported so) and
 // humidity (%), from "wh25": [{"intemp": "22.5", "unit": "C", "inhumi": "52%"}].
 // NaN for what is missing.
@@ -41,7 +49,7 @@ class Ecowitt : public QObject {
     Q_PROPERTY(int status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString message READ message NOTIFY statusChanged)
     Q_PROPERTY(bool searching READ searching NOTIFY searchingChanged)
-    // [{channel, name, moisture, battery}]
+    // [{channel, name, moisture, battery, batteryState (EcowittApi::Battery)}]
     Q_PROPERTY(QVariantList channels READ channels NOTIFY channelsChanged)
     Q_PROPERTY(QDateTime updated READ updated NOTIFY channelsChanged)
     // The gateway's own sensor, where it stands (room air), NaN when unknown.

@@ -167,7 +167,8 @@ Live readings from the grow room:
   (15 °C) or too humid (80 %) for about a quarter of an hour, and when the
   controller is offline or sends no readings for about half an hour; again
   after a day while it lasts. The limits can be changed. Each soil sensor can
-  have its own limit below which the app reminds you to water. Notices need the
+  have its own limit below which the app reminds you to water. A soil sensor
+  whose battery the gateway calls low is named once a week. Notices need the
   window open or the recorder service running.
 - **Tables**: "Save as tables (CSV)" on the Setup page writes the samples and the days to the
   downloads folder and never replaces a file there.

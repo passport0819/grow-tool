@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "ecowitt.h"
 #include "history.h"
 #include "platform.h"
 
@@ -84,7 +85,7 @@ QStringList Alerts::current() const {
 }
 
 void Alerts::see(const QString &key, bool on, bool over, int checks, qint64 now,
-                 const QString &title, const QString &body, bool urgent) {
+                 const QString &title, const QString &body, bool urgent, qint64 again) {
     if (over) {
         m_state.remove(key);
         return;
@@ -100,7 +101,7 @@ void Alerts::see(const QString &key, bool on, bool over, int checks, qint64 now,
     State &state = m_state[key];
     ++state.checks;
     // A time ahead of now comes from a clock that was wrong.
-    const bool sentLately = state.sent > 0 && state.sent <= now && now - state.sent < AgainMs;
+    const bool sentLately = state.sent > 0 && state.sent <= now && now - state.sent < again;
     if (state.checks < checks || sentLately)
         return;
     if (m_sender && m_sender(title, body, urgent, key))
@@ -154,6 +155,22 @@ void Alerts::check(const Reading &r, qint64 now) {
         if (!silent)
             see("soil:" + channel, moisture < it.value(), moisture >= it.value() + 3, ChecksOff, now, tr("Time to water"),
                 tr("%1: %2 % soil moisture, below your %3 %.").arg(name, number(moisture, 0), number(it.value(), 0)), false);
+    }
+
+    // The batteries of the sensors: with the switch, or where the pot is
+    // watched anyway. What is not known now leaves the count as it is.
+    const auto told = [this](int channel) { return m_enabled || m_soil.contains(channel); };
+    m_state.removeIf([&told](const auto &entry) {
+        return entry.key().startsWith("battery:") && !told(entry.key().section(':', 1).toInt());
+    });
+    for (auto it = r.soilBattery.cbegin(); it != r.soilBattery.cend(); ++it) {
+        if (!told(it.key()))
+            continue;
+        const QString channel = QString::number(it.key());
+        const QString name = r.soilNames.value(it.key()).isEmpty() ? tr("Channel %1").arg(channel) : r.soilNames.value(it.key());
+        see("battery:" + channel, it.value() == EcowittApi::BatteryLow, it.value() == EcowittApi::BatteryGood, ChecksMissing, now,
+            tr("Soil sensor: battery low"), tr("%1: change the battery soon, or its readings will stop.").arg(name), false,
+            BatteryAgainMs);
     }
 
     if (sentOf(m_state) != m_onDisk)   // also what could not be written before

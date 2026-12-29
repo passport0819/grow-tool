@@ -6,6 +6,7 @@
 #include <QPointer>
 #include <QScopeGuard>
 
+#include "recording.h"
 #include "alerts.h"
 #include "fakecloud.h"
 #include "planwindow.h"
@@ -19,7 +20,7 @@ struct Tent {
     std::unique_ptr<AcInfinity> ac;
     Ecowitt eco;
     Alerts alerts;
-    int left = 41, right = 30;
+    int left = 41, right = 30, battery = 4;
     std::unique_ptr<PlanWindow> w;
 
     explicit Tent(int width = 480, bool connected = true, const QMap<QString, QObject *> &more = {})
@@ -27,7 +28,7 @@ struct Tent {
         cloud.furnish();
         gateway.handler = [this](const FakeServer::Request &) {
             return QStringLiteral(R"({"ch_soil":[{"channel":"1","name":"Left","battery":"5","humidity":"%1%"},
-                                                 {"channel":"2","name":"Right","battery":"4","humidity":"%2%"}]})").arg(left).arg(right).toUtf8();
+                                                 {"channel":"2","name":"Right","battery":"%3","humidity":"%2%"}]})").arg(left).arg(right).arg(battery).toUtf8();
         };
         if (connected)
             store.write("acinfinity-token", "tok");
@@ -340,6 +341,24 @@ private slots:
         t.right = 60;
         t.eco.refresh();
         QTRY_VERIFY(!t.w->shown("soilDry:2"));
+    }
+
+    void aLowSensorBatteryShowsAtItsPot() {
+        Tent t;
+        QTRY_VERIFY(t.w->item("soilBattery:2") && t.eco.channels().size() == 2);
+        QVERIFY(!t.w->shown("soilBattery:1") && !t.w->shown("soilBattery:2"));
+        t.battery = 1;
+        t.eco.refresh();
+        QTRY_VERIFY(t.w->shown("soilBattery:2"));
+        const auto known = [&t](int sinceSecs) {
+            return tentReading(*t.ac, t.eco, QDateTime::currentDateTime().addSecs(sinceSecs)).soilBattery;
+        };
+        QCOMPARE(known(0), (QMap<int, int>{{1, EcowittApi::BatteryGood}, {2, EcowittApi::BatteryLow}}));
+        QVERIFY(known(700).isEmpty());   // old readings do not count
+        QVERIFY(!t.w->shown("soilBattery:1"));
+        t.battery = 0;   // normal, by the gateways that only send a flag
+        t.eco.refresh();
+        QTRY_VERIFY(!t.w->shown("soilBattery:2"));
     }
 
     // Without a controller the page says so and leads to the connections.

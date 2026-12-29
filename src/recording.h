@@ -302,6 +302,9 @@ inline Alerts::Reading tentReading(const AcInfinity &ac, const Ecowitt &ecowitt,
         const double moisture = m.value("moisture", qQNaN()).toDouble();
         if (fresh && std::isfinite(moisture))
             r.soil.insert(channel, moisture);
+        const int battery = m.value("batteryState").toInt();
+        if (fresh && battery != EcowittApi::BatteryUnknown)
+            r.soilBattery.insert(channel, battery);
     }
     return r;
 }
