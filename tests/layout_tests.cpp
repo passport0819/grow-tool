@@ -356,9 +356,12 @@ private slots:
         QCOMPARE(known(0), (QMap<int, int>{{1, EcowittApi::BatteryGood}, {2, EcowittApi::BatteryLow}}));
         QVERIFY(known(700).isEmpty());   // old readings do not count
         QVERIFY(!t.w->shown("soilBattery:1"));
-        t.battery = 0;   // normal, by the gateways that only send a flag
+        t.battery = 3;
         t.eco.refresh();
         QTRY_VERIFY(!t.w->shown("soilBattery:2"));
+        t.battery = 0;   // this gateway counts bars (the other pot has five), so empty
+        t.eco.refresh();
+        QTRY_VERIFY(t.w->shown("soilBattery:2"));
     }
 
     // Without a controller the page says so and leads to the connections.

@@ -158,13 +158,14 @@ void Alerts::check(const Reading &r, qint64 now) {
     }
 
     // The batteries of the sensors: with the switch, or where the pot is
-    // watched anyway. What is not known now leaves the count as it is.
+    // watched anyway. What is not known now, or neither good nor low, leaves
+    // the count as it is.
     const auto told = [this](int channel) { return m_enabled || m_soil.contains(channel); };
     m_state.removeIf([&told](const auto &entry) {
         return entry.key().startsWith("battery:") && !told(entry.key().section(':', 1).toInt());
     });
     for (auto it = r.soilBattery.cbegin(); it != r.soilBattery.cend(); ++it) {
-        if (!told(it.key()))
+        if (!told(it.key()) || it.value() == EcowittApi::BatteryFair)
             continue;
         const QString channel = QString::number(it.key());
         const QString name = r.soilNames.value(it.key()).isEmpty() ? tr("Channel %1").arg(channel) : r.soilNames.value(it.key());

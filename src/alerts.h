@@ -15,7 +15,8 @@
 // check() is called every five minutes by the process that records.
 class Alerts : public QObject {
     Q_OBJECT
-    // Notices about the air and missing readings; the soil has its own values.
+    // Notices about the air, missing readings and sensor batteries; the soil
+    // has its own values, and a pot with one also tells of its battery.
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY changed)
     Q_PROPERTY(double tooWarm READ tooWarm WRITE setTooWarm NOTIFY changed)    // °C
     Q_PROPERTY(double tooCold READ tooCold WRITE setTooCold NOTIFY changed)    // °C

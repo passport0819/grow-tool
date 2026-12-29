@@ -722,6 +722,9 @@ private slots:
         QCOMPARE(batteryState("5"), BatteryGood);
         for (const char *odd : {"", "--", "6", "9", "-1", "1.2"})
             QCOMPARE(batteryState(odd), BatteryUnknown);
+        // Where bars are counted, none left is empty.
+        QCOMPARE(batteryState("0", true), BatteryLow);
+        QCOMPARE(batteryState("5", true), BatteryGood);
     }
 
     void aLowSensorBatteryIsToldOnceAWeek() {
@@ -761,6 +764,21 @@ private slots:
         QVERIFY(alerts.current().isEmpty());
         check(EcowittApi::BatteryLow, Alerts::ChecksMissing);
         QCOMPARE(got.titles.size(), 3);
+    }
+
+    // A sensor that goes back and forth before the first notice gets one, too.
+    void aWaveringBatteryIsToldAsWell() {
+        QTemporaryDir dir;
+        Alerts alerts(dir.path() + "/a.json", dir.path() + "/sent.json");
+        Notices got;
+        alerts.setSender(got.sender());
+        qint64 now = QDateTime::currentMSecsSinceEpoch();
+        Alerts::Reading r = reading(25);
+        for (int i = 0; i < 2 * Alerts::ChecksMissing; ++i) {
+            r.soilBattery = {{1, i % 2 ? EcowittApi::BatteryFair : EcowittApi::BatteryLow}};
+            alerts.check(r, now += Step);
+        }
+        QCOMPARE(got.keys, QStringList{"battery:1"});
     }
 
     // The switch for the notices ends it, except for a pot that is watched.
