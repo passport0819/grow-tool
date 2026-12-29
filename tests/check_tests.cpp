@@ -404,6 +404,45 @@ private slots:
         QVERIFY(tent.look().isEmpty());
     }
 
+    // Each look is a process of its own: that the gateway counts bars, and 0 is
+    // empty, was learned from the other pot and still counts without it.
+    void anEmptyBatteryStaysALowOne() {
+        Tent tent;
+        tent.battery = {{1, 1}};
+        tent.set([](Alerts &a) { a.setSoilBelow(1, 30); });
+        tent.look();
+        tent.later(15);
+        QCOMPARE(tent.look(), QStringList{"battery:1"});
+        tent.soil = {{1, 50}};
+        tent.battery = {{1, 0}};
+        tent.later(15);
+        QVERIFY(tent.look().isEmpty());
+        tent.later(15);
+        QVERIFY(tent.look().isEmpty());
+        QVERIFY(tent.json("sent.json").contains("battery:1"));
+        tent.later(8 * 24 * 60);
+        tent.look();
+        tent.later(15);
+        tent.look();
+        QCOMPARE(tent.notices.size(), 2);
+    }
+
+    // As the card says: only a pot with a limit.
+    void aPotWithoutALimitKeepsItsBatteryToItself() {
+        Tent tent;
+        tent.battery = {{2, 1}};
+        tent.set([](Alerts &a) { a.setSoilBelow(1, 30); });
+        tent.look();
+        tent.later(15);
+        QVERIFY(tent.look().isEmpty());
+        tent.set([](Alerts &a) { a.setSoilBelow(2, 30); });
+        tent.later(15);
+        tent.look();
+        tent.later(15);
+        tent.look();
+        QCOMPARE(tent.notices.size(), 1);
+    }
+
     // For the pots alone the cloud is not asked, whether it would answer or not.
     void thePotsNeedNoCloud() {
         Tent tent;
@@ -510,7 +549,9 @@ private slots:
         QTemporaryDir data;
         History open(data.path());   // the app is open and writes
         QTRY_VERIFY(open.writer());
-        const QByteArray settings = [&] { QFile f(tent.file("a.json")); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray(); }();
+        const auto read = [&](const char *name) { QFile f(tent.file(name)); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray(); };
+        const QByteArray settings = read("a.json"), sensors = read("e.json");
+        QVERIFY(!settings.isEmpty() && !sensors.isEmpty());
         QCOMPARE(tent.look(), QStringList{"warm"});
         QVERIFY(open.writer());
         QVERIFY(tent.cloud.writes.isEmpty());
@@ -523,9 +564,8 @@ private slots:
         files.removeAll("a.json.lock");
         files.sort();
         QCOMPARE(files, (QStringList{"a.json", "check.json", "e.json", "sent.json"}));
-        QFile f(tent.file("a.json"));
-        QVERIFY(f.open(QIODevice::ReadOnly));
-        QCOMPARE(f.readAll(), settings);
+        QCOMPARE(read("a.json"), settings);
+        QCOMPARE(read("e.json"), sensors);
     }
 
     void anExpiredTokenIsRenewed() {

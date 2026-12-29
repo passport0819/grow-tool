@@ -994,6 +994,40 @@ private slots:
         QTRY_COMPARE(wrong.status(), int(Ecowitt::Failed));
     }
 
+    // That a gateway counts batteries in bars, so that 0 is empty, is kept with
+    // its address: for the next start, and not for another gateway.
+    void theBarsBelongToTheirGateway() {
+        const auto gateway = [](FakeServer &server, const char *first, const char *second) {
+            server.handler = [=](const FakeServer::Request &) {
+                return QJsonDocument(QJsonObject{{"ch_soil", QJsonArray{
+                    QJsonObject{{"channel", "1"}, {"name", "Left"}, {"battery", first}, {"humidity", "41%"}},
+                    QJsonObject{{"channel", "2"}, {"name", "Right"}, {"battery", second}, {"humidity", "30%"}}}}}).toJson();
+            };
+        };
+        const auto left = [](const Ecowitt &e) { return e.channels().value(0).toMap().value("batteryState").toInt(); };
+        FakeServer bars, flags;
+        gateway(bars, "0", "5");
+        gateway(flags, "0", "0");
+        QTemporaryDir dir;
+        const QString path = dir.path() + "/sensors.json";
+        Ecowitt recorder(path);
+        recorder.setPollInterval(0);
+        recorder.setHost(bars.host());
+        QTRY_COMPARE(left(recorder), int(EcowittApi::BatteryLow));
+
+        gateway(bars, "0", "1");   // nothing tells the bars any more
+        Ecowitt window(path);
+        window.setPollInterval(0);
+        window.refresh();
+        QTRY_COMPARE(left(window), int(EcowittApi::BatteryLow));
+
+        window.setHost(flags.host());
+        recorder.refresh();
+        QCOMPARE(recorder.host(), flags.host());
+        QTRY_COMPARE(left(recorder), int(EcowittApi::BatteryGood));
+        QTRY_COMPARE(left(window), int(EcowittApi::BatteryGood));
+    }
+
     void historyRoundTrip() {
         QTemporaryDir dir;
         const qint64 now = QDateTime::currentMSecsSinceEpoch();

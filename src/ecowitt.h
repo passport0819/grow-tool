@@ -76,6 +76,12 @@ public:
     double roomHumidity() const { return m_roomHumidity; }
 
     void setPollInterval(int msec);
+    // Does not write the settings file, for a look from the background.
+    void setReadOnly(bool on) { m_readOnly = on; }
+    // The gateway that was seen counting batteries in bars, empty without any.
+    // One look alone cannot always tell; what an earlier one saw is handed in.
+    QString barsHost() const { return m_barsHost; }
+    void setBarsHost(const QString &host);
 
     Q_INVOKABLE void refresh();
     // Takes an address the search found; the one already set is asked anew.
@@ -100,9 +106,10 @@ private:
     void forgetReadings();
     // quiet: without "Asking …" while a failed gateway is tried again.
     void fetch(bool quiet);
-    // Reads the address from the settings file; with onlyIfChanged, only
-    // when the file changed since the last read or write (another process,
-    // the window or the background recorder, saved a new address).
+    // Reads the address, and whose bars are known, from the settings file;
+    // with onlyIfChanged, only when the file changed since the last read or
+    // write (another process, the window or the background recorder, saved a
+    // new address).
     void readSettings(bool onlyIfChanged);
 
     QString m_path;
@@ -117,7 +124,8 @@ private:
     QDateTime m_updated;
     double m_roomTemperature = qQNaN();
     double m_roomHumidity = qQNaN();
-    bool m_batteryBars = false;   // this gateway counts batteries in bars
+    QString m_barsHost;   // see barsHost()
+    bool m_readOnly = false;
     QDateTime m_fileTime;
     qint64 m_fileSize = -1;
 };

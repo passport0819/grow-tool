@@ -38,6 +38,8 @@ TentCheck::TentCheck(AcInfinity &ac, Ecowitt &ecowitt, Alerts &alerts, const QSt
     m_ac.setAirOnly(true);
     m_ac.setPollInterval(0);
     m_ecowitt.setPollInterval(0);
+    m_ecowitt.setReadOnly(true);
+    m_ecowitt.setBarsHost(readState(m_statePath).value("bars").toString());
     m_limit.setSingleShot(true);
     connect(&m_limit, &QTimer::timeout, this, &TentCheck::finish);
     // Queued: the signals come in the middle of taking over an answer.
@@ -108,6 +110,9 @@ void TentCheck::finish() {
     Alerts::Reading r = tentReading(m_ac, m_ecowitt, QDateTime::fromMSecsSinceEpoch(now));
     r.reached = m_cloud == There;
     r.soilExpected = false;
+    // The phone has no switch for the batteries: a pot with a limit tells of its own.
+    const QVariantMap pots = m_alerts.soilBelow();
+    r.soilBattery.removeIf([&pots](const auto &entry) { return !pots.contains(QString::number(entry.key())); });
     // Since when the looks have found nothing, for when the cloud's history
     // does not come. A look the cloud did not answer changes nothing in it.
     qint64 missingSince = qint64(before.value("missingSince").toDouble());
@@ -186,6 +191,8 @@ void TentCheck::finish() {
             battery.insert(QString::number(it.key()), QJsonArray{double(now), it.value()});
         after.insert("battery", battery);
     }
+    if (!m_ecowitt.barsHost().isEmpty())
+        after.insert("bars", m_ecowitt.barsHost());
     QJsonArray looks;
     for (const QJsonValue &look : before.value("looks").toArray())
         if (const qint64 time = qint64(look.toArray().at(0).toDouble()); time <= now && now - time < KeepMs)
